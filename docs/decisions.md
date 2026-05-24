@@ -1,0 +1,82 @@
+# Decisions
+
+This file records project-level decisions that affect future implementation.
+
+## 2026-05-24: Android First
+
+Decision:
+
+- Build the client for Android e-ink devices first.
+
+Context:
+
+- Android e-ink devices are sideloadable and can run custom apps.
+- Kindle and Kobo native environments require different stacks and should not shape MVP code.
+
+Consequences:
+
+- No cross-platform frontend framework in early phases.
+- Kobo/Linux/Qt is deferred.
+
+## 2026-05-24: Single-User Backend
+
+Decision:
+
+- Backend is single-user first.
+
+Context:
+
+- The product is intended as a private reading appliance, not a multi-tenant SaaS.
+
+Consequences:
+
+- No registration.
+- No teams.
+- No tenant isolation.
+- API token auth is enough for MVP when combined with private networking.
+
+## 2026-05-24: Semantic Content JSON
+
+Decision:
+
+- Backend emits sanitized semantic content blocks instead of raw HTML.
+
+Context:
+
+- E-ink client needs predictable pagination and safe rendering.
+- Raw web CSS/JS is unsafe, heavy, and hostile to e-ink.
+
+Consequences:
+
+- Parser quality is critical.
+- Android reader can be simpler and faster.
+
+## 2026-05-24: EPUB Before PDF
+
+Decision:
+
+- Add DRM-free EPUB support before PDF support.
+
+Context:
+
+- EPUB is reflowable and compatible with the article content model.
+- PDF is fixed-layout and substantially more complex.
+
+Consequences:
+
+- Books are in scope, but PDF is deferred.
+
+## 2026-05-24: Kiosk Later
+
+Decision:
+
+- Kiosk/launcher mode is Phase 2C, after the normal Android reader works.
+
+Context:
+
+- Kiosk mode involves Android device owner, lock task mode, vendor differences, and recovery risk.
+
+Consequences:
+
+- The core reader will be usable as a normal Android app first.
+
