@@ -84,6 +84,7 @@ Canonical docs:
 - [api-contract.md](api-contract.md)
 - [content-model.md](content-model.md)
 - [security-privacy.md](security-privacy.md)
+- [testing-strategy.md](testing-strategy.md)
 
 ## Android Rules
 
@@ -175,4 +176,3 @@ Move details elsewhere when:
 - A section grows into a procedure.
 - Rules apply only to one subsystem.
 - Content duplicates another spec.
-

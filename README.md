@@ -11,6 +11,7 @@ Start here:
 - [API Contract](docs/api-contract.md)
 - [Backend Spec](docs/backend-spec.md)
 - [Android Client Spec](docs/android-client-spec.md)
+- [Testing Strategy](docs/testing-strategy.md)
 - [Research Sources](docs/research-sources.md)
 
 Core product sentence:

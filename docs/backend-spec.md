@@ -79,7 +79,7 @@ Suggested columns:
 - `author`
 - `summary`
 - `published_at`
-- `updated_at`
+- `source_updated_at`
 - `first_seen_at`
 - `content_hash`
 - `word_count`
@@ -302,4 +302,3 @@ Every feed should track:
 - Consecutive failure count.
 
 One bad feed must not fail the entire sync.
-

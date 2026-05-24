@@ -1,12 +1,23 @@
+from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator
+
 from fastapi import Depends, FastAPI
 
 from app.auth import require_api_token
 from app.config import get_settings
+from app.db import database_status, initialize_database
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    initialize_database()
+    yield
 
 app = FastAPI(
     title="E-Ink Sync API",
     version="0.1.0",
     description="Single-user sync engine for private e-ink reading.",
+    lifespan=lifespan,
 )
 
 
@@ -17,7 +28,7 @@ def health() -> dict:
         "status": "ok",
         "version": app.version,
         "environment": settings.env,
-        "database": "not_initialized",
+        "database": database_status(settings),
     }
 
 
@@ -34,4 +45,3 @@ def latest_posts() -> dict:
 @app.get("/sync/status", dependencies=[Depends(require_api_token)])
 def sync_status() -> dict:
     return {"sync_run": None}
-

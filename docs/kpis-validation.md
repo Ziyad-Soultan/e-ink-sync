@@ -113,3 +113,9 @@ Each completed module should include:
 - Device tested if Android.
 - Screenshots only if useful.
 
+## Test Locations
+
+- Backend Python tests live in `backend/tests`.
+- Future Jest CI/CD tests live in `tests/jest`.
+
+See [testing-strategy.md](testing-strategy.md).

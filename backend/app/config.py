@@ -1,4 +1,6 @@
 from functools import lru_cache
+from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -20,8 +22,23 @@ class Settings(BaseSettings):
     http_timeout_seconds: int = 20
     user_agent: str = "E-Ink-Sync/0.1"
 
+    @property
+    def sqlite_path(self) -> Path:
+        parsed = urlparse(self.database_url)
+
+        if parsed.scheme != "sqlite":
+            raise ValueError("Only sqlite database URLs are supported in Phase 1.")
+
+        if parsed.netloc:
+            raise ValueError("SQLite database URL must not include a host.")
+
+        raw_path = unquote(parsed.path)
+        if raw_path.startswith("/") and not raw_path.startswith("//"):
+            raw_path = raw_path[1:]
+
+        return Path(raw_path)
+
 
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
-

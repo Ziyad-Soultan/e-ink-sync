@@ -22,6 +22,7 @@ Deliverables:
 
 - Project scaffold.
 - SQLite schema.
+- Backend unit tests for database initialization.
 - Feed registration.
 - RSS/Atom fetch.
 - Public Substack `/feed` support.
@@ -154,4 +155,3 @@ Possible work:
 - Kobo/Linux/Qt.
 - Desktop companion.
 - Other e-ink vendor integrations.
-
