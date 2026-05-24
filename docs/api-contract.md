@@ -67,6 +67,10 @@ Response:
       "feed_type": "rss",
       "last_success_at": "2026-05-24T12:00:00Z",
       "last_error_at": null,
+      "last_error_message": null,
+      "consecutive_failure_count": 0,
+      "created_at": "2026-05-24T12:00:00Z",
+      "updated_at": "2026-05-24T12:00:00Z",
       "unread_count": 12
     }
   ]
@@ -91,10 +95,25 @@ Response:
   "feed": {
     "id": "feed_01HX...",
     "url": "https://example.com/feed.xml",
-    "title": "Example"
+    "site_url": null,
+    "title": "Example",
+    "description": null,
+    "feed_type": "rss",
+    "last_success_at": null,
+    "last_error_at": null,
+    "last_error_message": null,
+    "consecutive_failure_count": 0,
+    "created_at": "2026-05-24T12:00:00Z",
+    "updated_at": "2026-05-24T12:00:00Z",
+    "unread_count": 0
   }
 }
 ```
+
+Errors:
+
+- `422 invalid_feed_url`
+- `409 duplicate_feed`
 
 ### DELETE /feeds/{feed_id}
 
@@ -350,4 +369,3 @@ Response:
   "post_id": "post_01HX..."
 }
 ```
-

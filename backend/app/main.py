@@ -1,11 +1,18 @@
 from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException, status
+from pydantic import BaseModel, Field
 
 from app.auth import require_api_token
 from app.config import get_settings
 from app.db import database_status, initialize_database
+from app.feeds import DuplicateFeedError, FeedCreate, InvalidFeedUrlError, create_feed, list_feeds
+
+
+class FeedCreateRequest(BaseModel):
+    url: str = Field(min_length=1)
+    title: str | None = None
 
 
 @asynccontextmanager
@@ -33,8 +40,38 @@ def health() -> dict:
 
 
 @app.get("/feeds", dependencies=[Depends(require_api_token)])
-def list_feeds() -> dict:
-    return {"feeds": []}
+def list_feed_endpoint() -> dict:
+    return {"feeds": list_feeds()}
+
+
+@app.post("/feeds", dependencies=[Depends(require_api_token)], status_code=status.HTTP_201_CREATED)
+def create_feed_endpoint(request: FeedCreateRequest) -> dict:
+    try:
+        feed = create_feed(FeedCreate(url=request.url, title=request.title))
+    except InvalidFeedUrlError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": {
+                    "code": "invalid_feed_url",
+                    "message": "Feed URL must be an absolute http or https URL.",
+                    "details": {"url": exc.url},
+                }
+            },
+        ) from exc
+    except DuplicateFeedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "error": {
+                    "code": "duplicate_feed",
+                    "message": "Feed already exists.",
+                    "details": {"url": exc.url},
+                }
+            },
+        ) from exc
+
+    return {"feed": feed}
 
 
 @app.get("/posts/latest", dependencies=[Depends(require_api_token)])

@@ -1,12 +1,11 @@
 from contextlib import closing
 
 from app.config import get_settings
-from app.db import connect, initialize_database, remove_database_files, table_names
+from app.db import connect, initialize_database, table_names
 
 
 def test_initialize_database_creates_phase_one_tables() -> None:
     settings = get_settings()
-    remove_database_files(settings.sqlite_path)
 
     initialize_database(settings)
 
