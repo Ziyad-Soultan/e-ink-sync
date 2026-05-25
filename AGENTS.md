@@ -9,6 +9,7 @@ Before meaningful work, read:
 - [GROUND_TRUTH.md](GROUND_TRUTH.md)
 - [docs/agent.md](docs/agent.md)
 - [docs/mvp-scope.md](docs/mvp-scope.md)
+- [docs/progress.md](docs/progress.md)
 - The spec for the area being changed.
 
 ## North Star
@@ -50,4 +51,3 @@ Prefer Phase 1 work:
 ## Validation
 
 Before calling work complete, report what was tested, what was not tested, and any known risks. Update docs when project behavior or architecture changes.
-

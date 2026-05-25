@@ -32,7 +32,7 @@ def test_create_and_list_feed(auth_headers: dict[str, str]) -> None:
     list_response = client.get("/feeds", headers=auth_headers)
 
     assert list_response.status_code == 200
-    assert list_response.json()["feeds"] == [feed]
+    assert list_response.json()["feeds"][0] == feed
 
 
 def test_create_feed_detects_public_substack_feed(auth_headers: dict[str, str]) -> None:

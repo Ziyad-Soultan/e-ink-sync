@@ -146,17 +146,22 @@ Response:
     {
       "id": "post_01HX...",
       "feed_id": "feed_01HX...",
+      "feed_title": "Example Feed",
       "title": "Example Article",
       "author": "Author Name",
+      "summary": "Short sanitized summary...",
       "canonical_url": "https://example.com/article",
       "published_at": "2026-05-24T12:00:00Z",
+      "updated_at": "2026-05-24T12:00:00Z",
       "word_count": 2034,
       "reading_time_minutes": 10,
+      "created_at": "2026-05-24T12:00:00Z",
       "state": {
         "is_read": false,
         "is_archived": false,
         "is_favorite": false,
-        "progress_percent": 0
+        "progress_percent": 0,
+        "position_ref": null
       }
     }
   ],
@@ -252,13 +257,23 @@ Response:
 {
   "sync_run": {
     "id": "sync_01HX...",
-    "status": "running",
-    "started_at": "2026-05-24T12:00:00Z"
+    "status": "success",
+    "started_at": "2026-05-24T12:00:00Z",
+    "finished_at": "2026-05-24T12:00:05Z",
+    "feeds_checked": 5,
+    "posts_added": 12,
+    "posts_updated": 3,
+    "errors": []
   }
 }
 ```
 
-If a sync is already running, return the current run rather than starting another one.
+Initial implementation runs sync synchronously. Future background scheduling may return `running`.
+
+Current implementation note:
+
+- Feed sync stores RSS/Atom entry summaries as temporary semantic content blocks.
+- Full article fetching and HTML sanitization are the next planned parser layer.
 
 ### GET /sync/status
 

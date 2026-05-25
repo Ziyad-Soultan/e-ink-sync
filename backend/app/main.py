@@ -8,11 +8,18 @@ from app.auth import require_api_token
 from app.config import get_settings
 from app.db import database_status, initialize_database
 from app.feeds import DuplicateFeedError, FeedCreate, InvalidFeedUrlError, create_feed, list_feeds
+from app.posts import list_latest_posts
+from app.sync import SyncRequest, latest_sync_run, run_sync
 
 
 class FeedCreateRequest(BaseModel):
     url: str = Field(min_length=1)
     title: str | None = None
+
+
+class SyncRunRequest(BaseModel):
+    feed_ids: list[str] | None = None
+    force: bool = False
 
 
 @asynccontextmanager
@@ -75,10 +82,17 @@ def create_feed_endpoint(request: FeedCreateRequest) -> dict:
 
 
 @app.get("/posts/latest", dependencies=[Depends(require_api_token)])
-def latest_posts() -> dict:
-    return {"posts": [], "next_cursor": None}
+def latest_posts(limit: int = 50) -> dict:
+    return {"posts": list_latest_posts(limit=limit), "next_cursor": None}
 
 
 @app.get("/sync/status", dependencies=[Depends(require_api_token)])
 def sync_status() -> dict:
-    return {"sync_run": None}
+    return {"sync_run": latest_sync_run()}
+
+
+@app.post("/sync", dependencies=[Depends(require_api_token)])
+def start_sync(request: SyncRunRequest | None = None) -> dict:
+    request = request or SyncRunRequest()
+    sync_run = run_sync(SyncRequest(feed_ids=request.feed_ids, force=request.force))
+    return {"sync_run": sync_run}

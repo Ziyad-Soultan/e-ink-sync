@@ -12,6 +12,7 @@ Start here:
 - [Backend Spec](docs/backend-spec.md)
 - [Android Client Spec](docs/android-client-spec.md)
 - [Testing Strategy](docs/testing-strategy.md)
+- [Progress And Spec Drift](docs/progress.md)
 - [Research Sources](docs/research-sources.md)
 
 Core product sentence:

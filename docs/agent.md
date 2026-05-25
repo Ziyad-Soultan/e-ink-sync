@@ -8,6 +8,7 @@ Before meaningful work, read:
 
 - [../GROUND_TRUTH.md](../GROUND_TRUTH.md)
 - [mvp-scope.md](mvp-scope.md)
+- [progress.md](progress.md)
 - [roadmap.md](roadmap.md)
 - The spec for the area being changed.
 
@@ -132,6 +133,7 @@ When a future agent needs to know it, document it.
 Use:
 
 - [decisions.md](decisions.md) for architectural decisions.
+- [progress.md](progress.md) for implementation progress and spec drift.
 - [roadmap.md](roadmap.md) for phase changes.
 - [api-contract.md](api-contract.md) for backend/client contract changes.
 - [content-model.md](content-model.md) for article/book JSON changes.
