@@ -1,9 +1,19 @@
 from contextlib import closing
+from dataclasses import dataclass
 import json
 from typing import Any
 
 from app.config import Settings, get_settings
 from app.db import connect
+
+
+@dataclass(frozen=True)
+class PostStateUpdate:
+    is_read: bool | None = None
+    is_archived: bool | None = None
+    is_favorite: bool | None = None
+    progress_percent: int | None = None
+    position_ref: str | None = None
 
 
 def list_latest_posts(limit: int = 50, settings: Settings | None = None) -> list[dict[str, Any]]:
@@ -86,6 +96,88 @@ def get_post(post_id: str, settings: Settings | None = None) -> dict[str, Any] |
         "position_ref": row["position_ref"],
     }
     return post
+
+
+def update_post_state(
+    post_id: str,
+    update: PostStateUpdate,
+    settings: Settings | None = None,
+) -> dict[str, Any] | None:
+    with closing(connect(settings or get_settings())) as connection:
+        post_exists = connection.execute(
+            "SELECT 1 FROM posts WHERE id = ?",
+            (post_id,),
+        ).fetchone()
+        if post_exists is None:
+            return None
+
+        connection.execute("INSERT OR IGNORE INTO post_state (post_id) VALUES (?)", (post_id,))
+        connection.execute(
+            """
+            UPDATE post_state
+            SET
+                is_read = COALESCE(?, is_read),
+                is_archived = COALESCE(?, is_archived),
+                is_favorite = COALESCE(?, is_favorite),
+                progress_percent = COALESCE(?, progress_percent),
+                position_ref = COALESCE(?, position_ref),
+                last_read_at = CASE
+                    WHEN COALESCE(?, progress_percent) > 0 OR COALESCE(?, is_read) = 1
+                    THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                    ELSE last_read_at
+                END,
+                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+            WHERE post_id = ?
+            """,
+            (
+                bool_to_int(update.is_read),
+                bool_to_int(update.is_archived),
+                bool_to_int(update.is_favorite),
+                update.progress_percent,
+                update.position_ref,
+                update.progress_percent,
+                bool_to_int(update.is_read),
+                post_id,
+            ),
+        )
+        connection.commit()
+        row = connection.execute(
+            """
+            SELECT
+                post_id,
+                is_read,
+                is_archived,
+                is_favorite,
+                progress_percent,
+                position_ref,
+                last_read_at,
+                updated_at
+            FROM post_state
+            WHERE post_id = ?
+            """,
+            (post_id,),
+        ).fetchone()
+
+    return serialize_post_state(row)
+
+
+def serialize_post_state(row: Any) -> dict[str, Any]:
+    return {
+        "post_id": row["post_id"],
+        "is_read": bool(row["is_read"]),
+        "is_archived": bool(row["is_archived"]),
+        "is_favorite": bool(row["is_favorite"]),
+        "progress_percent": row["progress_percent"],
+        "position_ref": row["position_ref"],
+        "last_read_at": row["last_read_at"],
+        "updated_at": row["updated_at"],
+    }
+
+
+def bool_to_int(value: bool | None) -> int | None:
+    if value is None:
+        return None
+    return 1 if value else 0
 
 
 def serialize_post_summary(row: Any) -> dict[str, Any]:

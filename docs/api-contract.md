@@ -228,11 +228,19 @@ Response:
     "is_archived": false,
     "is_favorite": false,
     "progress_percent": 82,
-    "position_ref": "page:17",
-    "updated_at": "2026-05-24T12:00:00Z"
+      "position_ref": "page:17",
+      "last_read_at": "2026-05-24T12:00:00Z",
+      "updated_at": "2026-05-24T12:00:00Z"
   }
 }
 ```
+
+Request fields are partial. Omitted fields preserve their current values.
+
+Errors:
+
+- `404 post_not_found`
+- `422 validation_error`
 
 ## Sync
 

@@ -30,6 +30,7 @@ Phase 1A: Backend core.
 - Post detail endpoint backed by stored semantic content.
 - Parser extraction timing stored on `post_content.extraction_ms`.
 - Payload-size KPI tests for generated 2,000-word semantic articles.
+- Post read/archive/favorite/progress state update endpoint.
 
 ## In Progress
 

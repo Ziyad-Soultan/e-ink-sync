@@ -2,13 +2,13 @@ from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
 
 from fastapi import Depends, FastAPI, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.auth import require_api_token
 from app.config import get_settings
 from app.db import database_status, initialize_database
 from app.feeds import DuplicateFeedError, FeedCreate, InvalidFeedUrlError, create_feed, list_feeds
-from app.posts import get_post, list_latest_posts
+from app.posts import PostStateUpdate, get_post, list_latest_posts, update_post_state
 from app.sync import SyncRequest, latest_sync_run, run_sync
 
 
@@ -20,6 +20,21 @@ class FeedCreateRequest(BaseModel):
 class SyncRunRequest(BaseModel):
     feed_ids: list[str] | None = None
     force: bool = False
+
+
+class PostStateUpdateRequest(BaseModel):
+    is_read: bool | None = None
+    is_archived: bool | None = None
+    is_favorite: bool | None = None
+    progress_percent: int | None = None
+    position_ref: str | None = None
+
+    @field_validator("progress_percent")
+    @classmethod
+    def validate_progress_percent(cls, value: int | None) -> int | None:
+        if value is not None and not 0 <= value <= 100:
+            raise ValueError("progress_percent must be between 0 and 100")
+        return value
 
 
 @asynccontextmanager
@@ -101,6 +116,32 @@ def get_post_endpoint(post_id: str) -> dict:
             },
         )
     return {"post": post}
+
+
+@app.post("/posts/{post_id}/state", dependencies=[Depends(require_api_token)])
+def update_post_state_endpoint(post_id: str, request: PostStateUpdateRequest) -> dict:
+    state = update_post_state(
+        post_id,
+        PostStateUpdate(
+            is_read=request.is_read,
+            is_archived=request.is_archived,
+            is_favorite=request.is_favorite,
+            progress_percent=request.progress_percent,
+            position_ref=request.position_ref,
+        ),
+    )
+    if state is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "error": {
+                    "code": "post_not_found",
+                    "message": "Post does not exist.",
+                    "details": {"post_id": post_id},
+                }
+            },
+        )
+    return {"state": state}
 
 
 @app.get("/sync/status", dependencies=[Depends(require_api_token)])
