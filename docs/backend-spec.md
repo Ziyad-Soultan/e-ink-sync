@@ -103,6 +103,7 @@ Suggested columns:
 - `content_json`
 - `content_text`
 - `payload_bytes`
+- `extraction_ms`
 - `extracted_at`
 - `extractor_version`
 

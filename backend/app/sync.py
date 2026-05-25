@@ -201,7 +201,6 @@ def upsert_entry(
     settings: Settings,
     fetcher: FeedFetcher,
 ) -> dict[str, int]:
-    start = perf_counter()
     source_guid = normalize_whitespace(
         entry.get("id") or entry.get("guid") or entry.get("link") or entry.get("title", "")
     )
@@ -213,7 +212,7 @@ def upsert_entry(
     author = entry.get("author")
     summary_html = entry.get("summary") or entry.get("description") or ""
     summary_text = html_to_text(summary_html)
-    content_blocks, content_text, extractor_version = entry_content(
+    content_blocks, content_text, extractor_version, extraction_ms = entry_content(
         canonical_url=canonical_url,
         summary_text=summary_text,
         settings=settings,
@@ -304,14 +303,16 @@ def upsert_entry(
             content_json,
             content_text,
             payload_bytes,
+            extraction_ms,
             extractor_version
         )
-        VALUES (?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(post_id) DO UPDATE SET
             schema_version = excluded.schema_version,
             content_json = excluded.content_json,
             content_text = excluded.content_text,
             payload_bytes = excluded.payload_bytes,
+            extraction_ms = excluded.extraction_ms,
             extracted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
             extractor_version = excluded.extractor_version
         """,
@@ -321,13 +322,11 @@ def upsert_entry(
             payload,
             content_text,
             len(payload.encode("utf-8")),
+            extraction_ms,
             extractor_version,
         ),
     )
     connection.execute("INSERT OR IGNORE INTO post_state (post_id) VALUES (?)", (post_id,))
-
-    elapsed_ms = (perf_counter() - start) * 1000
-    _ = elapsed_ms
 
     if existing is None:
         return {"added": 1, "updated": 0}
@@ -344,7 +343,8 @@ def entry_content(
     summary_text: str,
     settings: Settings,
     fetcher: FeedFetcher,
-) -> tuple[list[list[Any]], str, str]:
+) -> tuple[list[list[Any]], str, str, float]:
+    start = perf_counter()
     if canonical_url:
         try:
             response = fetcher(
@@ -356,12 +356,16 @@ def entry_content(
                 blocks = extract_semantic_blocks(response.content)
                 text = block_text(blocks)
                 if blocks and text:
-                    return blocks, text, ARTICLE_EXTRACTOR_VERSION
+                    return blocks, text, ARTICLE_EXTRACTOR_VERSION, elapsed_ms(start)
         except Exception:  # noqa: BLE001 - article fetch failure should fall back to feed summary.
             pass
 
     blocks = blocks_from_text(summary_text)
-    return blocks, block_text(blocks), SUMMARY_EXTRACTOR_VERSION
+    return blocks, block_text(blocks), SUMMARY_EXTRACTOR_VERSION, elapsed_ms(start)
+
+
+def elapsed_ms(start: float) -> float:
+    return round((perf_counter() - start) * 1000, 3)
 
 
 def record_feed_success(connection: Any, feed_id: str, response: httpx.Response, feed_meta: Any) -> None:

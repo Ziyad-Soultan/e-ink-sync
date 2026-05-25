@@ -28,16 +28,16 @@ Phase 1A: Backend core.
 - Full article HTML fetching for feed entries with canonical links.
 - Semantic HTML extraction for headings, paragraphs, blockquotes, lists, rules, and preformatted text.
 - Post detail endpoint backed by stored semantic content.
+- Parser extraction timing stored on `post_content.extraction_ms`.
+- Payload-size KPI tests for generated 2,000-word semantic articles.
 
 ## In Progress
 
-- Parser benchmarks.
-- Payload-size tests.
+- Broader parser fixture benchmark suite.
 
 ## Next Planned
 
-- Parser benchmarks.
-- Payload-size tests.
+- Broader parser benchmarks across real saved fixtures.
 - Cursor-based sync changes endpoint.
 
 ## Spec Drift Log

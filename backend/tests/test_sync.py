@@ -83,7 +83,10 @@ def test_run_sync_ingests_registered_feed() -> None:
 
     with closing(connect(settings)) as connection:
         content = connection.execute(
-            "SELECT content_json, content_text, extractor_version FROM post_content"
+            """
+            SELECT content_json, content_text, payload_bytes, extraction_ms, extractor_version
+            FROM post_content
+            """
         ).fetchone()
         feed_row = connection.execute("SELECT title, etag FROM feeds").fetchone()
 
@@ -95,6 +98,8 @@ def test_run_sync_ingests_registered_feed() -> None:
         ["ul", ["One", "Two"]],
     ]
     assert content["content_text"] == "First Post Hello full article. Quiet reading wins. One Two"
+    assert content["payload_bytes"] == len(content["content_json"].encode("utf-8"))
+    assert content["extraction_ms"] < 200
     assert content["extractor_version"] == "article-html-v1"
     assert feed_row["title"] == "Example Feed"
     assert feed_row["etag"] == '"abc"'
@@ -137,6 +142,8 @@ def test_get_post_endpoint_returns_semantic_content(auth_headers: dict[str, str]
     post = response.json()["post"]
     assert post["id"] == post_id
     assert post["blocks"][1] == ["p", "Hello full article."]
+    assert post["metrics"]["payload_bytes"] > 0
+    assert post["metrics"]["extraction_ms"] < 200
     assert post["state"]["is_read"] is False
 
 
@@ -175,9 +182,13 @@ def test_sync_falls_back_to_feed_summary_when_article_fetch_fails() -> None:
     assert sync_run["status"] == "success"
     with closing(connect(settings)) as connection:
         content = connection.execute(
-            "SELECT content_json, content_text, extractor_version FROM post_content"
+            """
+            SELECT content_json, content_text, extraction_ms, extractor_version
+            FROM post_content
+            """
         ).fetchone()
 
     assert json.loads(content["content_json"])["blocks"] == [["p", "Hello e-ink reader."]]
     assert content["content_text"] == "Hello e-ink reader."
+    assert content["extraction_ms"] < 200
     assert content["extractor_version"] == "feed-summary-v1"

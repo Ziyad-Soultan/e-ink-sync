@@ -14,6 +14,12 @@ Test method:
 - Measure raw HTML to semantic JSON.
 - Record median, p95, and worst case.
 
+Current implementation:
+
+- `post_content.extraction_ms` stores per-entry extraction timing.
+- Unit tests assert mocked article and fallback extraction paths stay under 200 ms.
+- A broader fixture benchmark suite is still pending.
+
 ### Payload Size
 
 Target:
@@ -25,6 +31,10 @@ Test method:
 - Generate or fixture 2,000-word article.
 - Serialize content envelope.
 - Measure UTF-8 byte length.
+
+Current implementation:
+
+- Unit tests generate a 2,000-word semantic article payload and assert it stays under 25 KB.
 
 ### Container Footprint
 

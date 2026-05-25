@@ -110,6 +110,7 @@ def create_schema(connection: sqlite3.Connection) -> None:
             content_json TEXT NOT NULL,
             content_text TEXT,
             payload_bytes INTEGER NOT NULL,
+            extraction_ms REAL NOT NULL DEFAULT 0,
             extracted_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
             extractor_version TEXT NOT NULL
         );
@@ -140,6 +141,21 @@ def create_schema(connection: sqlite3.Connection) -> None:
         INSERT OR IGNORE INTO schema_migrations(version) VALUES (1);
         """
     )
+    ensure_column(connection, "post_content", "extraction_ms", "REAL NOT NULL DEFAULT 0")
+
+
+def ensure_column(
+    connection: sqlite3.Connection,
+    table_name: str,
+    column_name: str,
+    definition: str,
+) -> None:
+    columns = {
+        row["name"]
+        for row in connection.execute(f"PRAGMA table_info({table_name})").fetchall()
+    }
+    if column_name not in columns:
+        connection.execute(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {definition}")
 
 
 def table_names(connection: sqlite3.Connection) -> Iterator[str]:

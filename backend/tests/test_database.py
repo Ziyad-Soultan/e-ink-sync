@@ -19,6 +19,11 @@ def test_initialize_database_creates_phase_one_tables() -> None:
             "schema_migrations",
             "sync_runs",
         }
+        columns = {
+            row["name"]
+            for row in connection.execute("PRAGMA table_info(post_content)").fetchall()
+        }
+        assert "extraction_ms" in columns
 
 
 def test_sqlite_pragmas_are_enabled() -> None:

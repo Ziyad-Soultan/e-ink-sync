@@ -52,6 +52,9 @@ def get_post(post_id: str, settings: Settings | None = None) -> dict[str, Any] |
                 posts.feed_id,
                 feeds.title AS feed_title,
                 post_content.content_json,
+                post_content.payload_bytes,
+                post_content.extraction_ms,
+                post_content.extractor_version,
                 COALESCE(post_state.is_read, 0) AS is_read,
                 COALESCE(post_state.is_archived, 0) AS is_archived,
                 COALESCE(post_state.is_favorite, 0) AS is_favorite,
@@ -70,6 +73,11 @@ def get_post(post_id: str, settings: Settings | None = None) -> dict[str, Any] |
         return None
 
     post = json.loads(row["content_json"])
+    post["metrics"] = {
+        "payload_bytes": row["payload_bytes"],
+        "extraction_ms": row["extraction_ms"],
+        "extractor_version": row["extractor_version"],
+    }
     post["state"] = {
         "is_read": bool(row["is_read"]),
         "is_archived": bool(row["is_archived"]),
