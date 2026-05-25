@@ -12,10 +12,11 @@ import feedparser
 import httpx
 
 from app.config import Settings, get_settings
-from app.content import blocks_from_text, html_to_text, normalize_whitespace
+from app.content import block_text, blocks_from_text, extract_semantic_blocks, html_to_text, normalize_whitespace
 from app.db import connect
 
-EXTRACTOR_VERSION = "feed-summary-v1"
+ARTICLE_EXTRACTOR_VERSION = "article-html-v1"
+SUMMARY_EXTRACTOR_VERSION = "feed-summary-v1"
 CONTENT_SCHEMA_VERSION = 1
 WORDS_PER_MINUTE = 220
 
@@ -179,7 +180,7 @@ def sync_feed(
     posts_updated = 0
 
     for entry in parsed.entries:
-        result = upsert_entry(connection, feed["id"], parsed.feed, entry)
+        result = upsert_entry(connection, feed["id"], parsed.feed, entry, settings, fetcher)
         posts_added += result["added"]
         posts_updated += result["updated"]
 
@@ -192,7 +193,14 @@ def fetch_feed(url: str, headers: dict[str, str], timeout: float) -> httpx.Respo
     return httpx.get(url, headers=headers, timeout=timeout, follow_redirects=True)
 
 
-def upsert_entry(connection: Any, feed_id: str, feed_meta: Any, entry: Any) -> dict[str, int]:
+def upsert_entry(
+    connection: Any,
+    feed_id: str,
+    feed_meta: Any,
+    entry: Any,
+    settings: Settings,
+    fetcher: FeedFetcher,
+) -> dict[str, int]:
     start = perf_counter()
     source_guid = normalize_whitespace(
         entry.get("id") or entry.get("guid") or entry.get("link") or entry.get("title", "")
@@ -205,9 +213,14 @@ def upsert_entry(connection: Any, feed_id: str, feed_meta: Any, entry: Any) -> d
     author = entry.get("author")
     summary_html = entry.get("summary") or entry.get("description") or ""
     summary_text = html_to_text(summary_html)
-    content_blocks = blocks_from_text(summary_text)
-    word_count = len(summary_text.split())
-    content_hash = hashlib.sha256(summary_text.encode("utf-8")).hexdigest()
+    content_blocks, content_text, extractor_version = entry_content(
+        canonical_url=canonical_url,
+        summary_text=summary_text,
+        settings=settings,
+        fetcher=fetcher,
+    )
+    word_count = len(content_text.split())
+    content_hash = hashlib.sha256(content_text.encode("utf-8")).hexdigest()
     published_at = parsed_time_to_iso(entry.get("published_parsed") or entry.get("created_parsed"))
     source_updated_at = parsed_time_to_iso(
         entry["updated_parsed"] if "updated_parsed" in entry else None
@@ -306,9 +319,9 @@ def upsert_entry(connection: Any, feed_id: str, feed_meta: Any, entry: Any) -> d
             post_id,
             CONTENT_SCHEMA_VERSION,
             payload,
-            summary_text,
+            content_text,
             len(payload.encode("utf-8")),
-            EXTRACTOR_VERSION,
+            extractor_version,
         ),
     )
     connection.execute("INSERT OR IGNORE INTO post_state (post_id) VALUES (?)", (post_id,))
@@ -323,6 +336,32 @@ def upsert_entry(connection: Any, feed_id: str, feed_meta: Any, entry: Any) -> d
         return {"added": 0, "updated": 1}
 
     return {"added": 0, "updated": 0}
+
+
+def entry_content(
+    *,
+    canonical_url: str | None,
+    summary_text: str,
+    settings: Settings,
+    fetcher: FeedFetcher,
+) -> tuple[list[list[Any]], str, str]:
+    if canonical_url:
+        try:
+            response = fetcher(
+                canonical_url,
+                {"User-Agent": settings.user_agent},
+                float(settings.http_timeout_seconds),
+            )
+            if not response.is_error:
+                blocks = extract_semantic_blocks(response.content)
+                text = block_text(blocks)
+                if blocks and text:
+                    return blocks, text, ARTICLE_EXTRACTOR_VERSION
+        except Exception:  # noqa: BLE001 - article fetch failure should fall back to feed summary.
+            pass
+
+    blocks = blocks_from_text(summary_text)
+    return blocks, block_text(blocks), SUMMARY_EXTRACTOR_VERSION
 
 
 def record_feed_success(connection: Any, feed_id: str, response: httpx.Response, feed_meta: Any) -> None:
@@ -383,7 +422,7 @@ def build_content_json(
     word_count: int,
     reading_time_minutes: int,
     content_hash: str,
-    blocks: list[list[str]],
+    blocks: list[list[Any]],
 ) -> dict[str, Any]:
     return {
         "schema_version": CONTENT_SCHEMA_VERSION,

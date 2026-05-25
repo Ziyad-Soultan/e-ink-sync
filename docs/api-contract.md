@@ -272,8 +272,8 @@ Initial implementation runs sync synchronously. Future background scheduling may
 
 Current implementation note:
 
-- Feed sync stores RSS/Atom entry summaries as temporary semantic content blocks.
-- Full article fetching and HTML sanitization are the next planned parser layer.
+- Feed sync fetches linked article pages and stores sanitized semantic content blocks.
+- If article fetch or extraction fails, sync falls back to sanitized RSS/Atom summaries.
 
 ### GET /sync/status
 

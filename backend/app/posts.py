@@ -1,4 +1,5 @@
 from contextlib import closing
+import json
 from typing import Any
 
 from app.config import Settings, get_settings
@@ -42,6 +43,43 @@ def list_latest_posts(limit: int = 50, settings: Settings | None = None) -> list
     return [serialize_post_summary(row) for row in rows]
 
 
+def get_post(post_id: str, settings: Settings | None = None) -> dict[str, Any] | None:
+    with closing(connect(settings or get_settings())) as connection:
+        row = connection.execute(
+            """
+            SELECT
+                posts.id,
+                posts.feed_id,
+                feeds.title AS feed_title,
+                post_content.content_json,
+                COALESCE(post_state.is_read, 0) AS is_read,
+                COALESCE(post_state.is_archived, 0) AS is_archived,
+                COALESCE(post_state.is_favorite, 0) AS is_favorite,
+                COALESCE(post_state.progress_percent, 0) AS progress_percent,
+                post_state.position_ref
+            FROM posts
+            JOIN feeds ON feeds.id = posts.feed_id
+            JOIN post_content ON post_content.post_id = posts.id
+            LEFT JOIN post_state ON post_state.post_id = posts.id
+            WHERE posts.id = ?
+            """,
+            (post_id,),
+        ).fetchone()
+
+    if row is None:
+        return None
+
+    post = json.loads(row["content_json"])
+    post["state"] = {
+        "is_read": bool(row["is_read"]),
+        "is_archived": bool(row["is_archived"]),
+        "is_favorite": bool(row["is_favorite"]),
+        "progress_percent": row["progress_percent"],
+        "position_ref": row["position_ref"],
+    }
+    return post
+
+
 def serialize_post_summary(row: Any) -> dict[str, Any]:
     return {
         "id": row["id"],
@@ -64,4 +102,3 @@ def serialize_post_summary(row: Any) -> dict[str, Any]:
             "position_ref": row["position_ref"],
         },
     }
-

@@ -29,8 +29,30 @@ RSS_FIXTURE = b"""<?xml version="1.0" encoding="UTF-8" ?>
 </rss>
 """
 
+ARTICLE_FIXTURE = b"""<!doctype html>
+<html>
+  <head>
+    <title>Noise</title>
+    <script>console.log("never");</script>
+    <style>body { color: red; }</style>
+  </head>
+  <body>
+    <nav>Skip this navigation</nav>
+    <article>
+      <h1>First Post</h1>
+      <p>Hello <strong>full</strong> article.</p>
+      <blockquote>Quiet reading wins.</blockquote>
+      <ul><li>One</li><li>Two</li></ul>
+    </article>
+  </body>
+</html>
+"""
 
-def fake_fetcher(_: str, __: dict[str, str], ___: float) -> httpx.Response:
+
+def fake_fetcher(url: str, _: dict[str, str], __: float) -> httpx.Response:
+    if url == "https://example.com/first":
+        return httpx.Response(status_code=200, content=ARTICLE_FIXTURE)
+
     return httpx.Response(
         status_code=200,
         content=RSS_FIXTURE,
@@ -56,14 +78,24 @@ def test_run_sync_ingests_registered_feed() -> None:
     assert posts[0]["title"] == "First Post"
     assert posts[0]["summary"] == "Hello e-ink reader."
     assert posts[0]["canonical_url"] == "https://example.com/first"
+    assert posts[0]["word_count"] == 10
     assert posts[0]["state"]["is_read"] is False
 
     with closing(connect(settings)) as connection:
-        content = connection.execute("SELECT content_json FROM post_content").fetchone()
+        content = connection.execute(
+            "SELECT content_json, content_text, extractor_version FROM post_content"
+        ).fetchone()
         feed_row = connection.execute("SELECT title, etag FROM feeds").fetchone()
 
     content_json = json.loads(content["content_json"])
-    assert content_json["blocks"] == [["p", "Hello e-ink reader."]]
+    assert content_json["blocks"] == [
+        ["h1", "First Post"],
+        ["p", "Hello full article."],
+        ["blockquote", "Quiet reading wins."],
+        ["ul", ["One", "Two"]],
+    ]
+    assert content["content_text"] == "First Post Hello full article. Quiet reading wins. One Two"
+    assert content["extractor_version"] == "article-html-v1"
     assert feed_row["title"] == "Example Feed"
     assert feed_row["etag"] == '"abc"'
 
@@ -92,6 +124,31 @@ def test_latest_posts_endpoint_returns_synced_posts(auth_headers: dict[str, str]
     assert response.json()["posts"][0]["title"] == "First Post"
 
 
+def test_get_post_endpoint_returns_semantic_content(auth_headers: dict[str, str]) -> None:
+    settings = get_settings()
+    create_feed(FeedCreate(url="https://example.com/feed.xml"))
+    run_sync(SyncRequest(), settings=settings, fetcher=fake_fetcher)
+    post_id = list_latest_posts(settings=settings)[0]["id"]
+    client = TestClient(app)
+
+    response = client.get(f"/posts/{post_id}", headers=auth_headers)
+
+    assert response.status_code == 200
+    post = response.json()["post"]
+    assert post["id"] == post_id
+    assert post["blocks"][1] == ["p", "Hello full article."]
+    assert post["state"]["is_read"] is False
+
+
+def test_get_post_endpoint_returns_404_for_missing_post(auth_headers: dict[str, str]) -> None:
+    client = TestClient(app)
+
+    response = client.get("/posts/post_missing", headers=auth_headers)
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["error"]["code"] == "post_not_found"
+
+
 def test_sync_status_returns_latest_run() -> None:
     settings = get_settings()
     create_feed(FeedCreate(url="https://example.com/feed.xml"))
@@ -103,3 +160,24 @@ def test_sync_status_returns_latest_run() -> None:
     assert sync_run["status"] == "success"
     assert sync_run["posts_added"] == 1
 
+
+def test_sync_falls_back_to_feed_summary_when_article_fetch_fails() -> None:
+    def failing_article_fetcher(url: str, headers: dict[str, str], timeout: float) -> httpx.Response:
+        if url == "https://example.com/first":
+            return httpx.Response(status_code=500)
+        return fake_fetcher(url, headers, timeout)
+
+    settings = get_settings()
+    create_feed(FeedCreate(url="https://example.com/feed.xml"))
+
+    sync_run = run_sync(SyncRequest(), settings=settings, fetcher=failing_article_fetcher)
+
+    assert sync_run["status"] == "success"
+    with closing(connect(settings)) as connection:
+        content = connection.execute(
+            "SELECT content_json, content_text, extractor_version FROM post_content"
+        ).fetchone()
+
+    assert json.loads(content["content_json"])["blocks"] == [["p", "Hello e-ink reader."]]
+    assert content["content_text"] == "Hello e-ink reader."
+    assert content["extractor_version"] == "feed-summary-v1"

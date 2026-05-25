@@ -278,6 +278,12 @@ The backend should support idempotent repeated syncs. Re-fetching the same sourc
 9. Store content and metadata.
 10. Record parser timing and payload size.
 
+Current implementation note:
+
+- Linked article pages are fetched during feed sync.
+- If article fetching or extraction fails, RSS/Atom summary text is stored as a fallback semantic block.
+- Parser benchmark reporting is still pending.
+
 ## Container Footprint
 
 Target image size:

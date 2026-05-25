@@ -8,7 +8,7 @@ from app.auth import require_api_token
 from app.config import get_settings
 from app.db import database_status, initialize_database
 from app.feeds import DuplicateFeedError, FeedCreate, InvalidFeedUrlError, create_feed, list_feeds
-from app.posts import list_latest_posts
+from app.posts import get_post, list_latest_posts
 from app.sync import SyncRequest, latest_sync_run, run_sync
 
 
@@ -84,6 +84,23 @@ def create_feed_endpoint(request: FeedCreateRequest) -> dict:
 @app.get("/posts/latest", dependencies=[Depends(require_api_token)])
 def latest_posts(limit: int = 50) -> dict:
     return {"posts": list_latest_posts(limit=limit), "next_cursor": None}
+
+
+@app.get("/posts/{post_id}", dependencies=[Depends(require_api_token)])
+def get_post_endpoint(post_id: str) -> dict:
+    post = get_post(post_id)
+    if post is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "error": {
+                    "code": "post_not_found",
+                    "message": "Post does not exist.",
+                    "details": {"post_id": post_id},
+                }
+            },
+        )
+    return {"post": post}
 
 
 @app.get("/sync/status", dependencies=[Depends(require_api_token)])

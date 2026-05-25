@@ -148,6 +148,13 @@ Remove:
 - newsletter signup boxes
 - related-post modules
 
+Current backend extractor:
+
+- Fetches linked article HTML during feed sync when a canonical URL is available.
+- Extracts from `article`, `main`, `[role="main"]`, or `body`, in that order.
+- Emits `h1`, `h2`, `h3`, `p`, `blockquote`, `pre`, `ul`, `ol`, and `hr` blocks.
+- Falls back to feed summary text when article fetch or extraction fails.
+
 Normalize:
 
 - Whitespace.
@@ -189,4 +196,3 @@ Breaking changes require:
 - New schema version.
 - Migration or compatibility layer.
 - Documentation update.
-

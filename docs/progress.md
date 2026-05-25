@@ -25,15 +25,17 @@ Phase 1A: Backend core.
 - RSS/Atom feed sync ingestion.
 - Latest posts endpoint backed by SQLite.
 - Sync status endpoint backed by SQLite.
+- Full article HTML fetching for feed entries with canonical links.
+- Semantic HTML extraction for headings, paragraphs, blockquotes, lists, rules, and preformatted text.
+- Post detail endpoint backed by stored semantic content.
 
 ## In Progress
 
-- Full article fetching and sanitization beyond feed summaries.
+- Parser benchmarks.
+- Payload-size tests.
 
 ## Next Planned
 
-- Full article fetching.
-- HTML sanitization into semantic content blocks.
 - Parser benchmarks.
 - Payload-size tests.
 - Cursor-based sync changes endpoint.
@@ -46,7 +48,7 @@ Use this section whenever implementation differs from existing docs or when docs
 | --- | --- | --- | --- | --- |
 | 2026-05-24 | Testing | Added a future Jest suite placeholder before JS/TS code exists. | User wants Jest to become the eventual CI/CD contract/integration suite. | Activate when backend contract tests or browser extension work begins. |
 | 2026-05-24 | Posts DB | Used `source_updated_at` for source-provided post update time and kept `updated_at` for local row update time. | Avoided duplicate column names while preserving both concepts. | Ensure API maps this cleanly for clients. |
-| 2026-05-24 | Sync | Feed ingestion stores RSS/Atom summaries as temporary semantic content blocks. | This lets the sync path produce offline-readable placeholders before full article fetching is implemented. | Replace or enrich with full article extraction and sanitization. |
+| 2026-05-24 | Sync | Feed ingestion falls back to RSS/Atom summaries when article fetch or extraction fails. | This preserves offline readability even for blocked or malformed article pages. | Add extractor metrics so fallback rates are visible. |
 
 ## Agent Notes
 
