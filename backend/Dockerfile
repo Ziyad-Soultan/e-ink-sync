@@ -7,7 +7,8 @@ WORKDIR /app
 
 COPY pyproject.toml ./
 COPY app ./app
-RUN pip install --no-cache-dir .
+RUN pip install --no-cache-dir --no-compile . \
+    && find /usr/local -type d -name '__pycache__' -prune -exec rm -rf {} +
 
 EXPOSE 8080
 
