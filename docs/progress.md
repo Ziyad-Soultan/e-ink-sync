@@ -39,7 +39,6 @@ Phase 1A: Backend core.
 ## In Progress
 
 - Broader parser fixture benchmark suite.
-- Backend Docker image footprint optimization.
 
 ## Next Planned
 
@@ -56,7 +55,7 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-05-24 | Posts DB | Used `source_updated_at` for source-provided post update time and kept `updated_at` for local row update time. | Avoided duplicate column names while preserving both concepts. | Ensure API maps this cleanly for clients. |
 | 2026-05-24 | Sync | Feed ingestion falls back to RSS/Atom summaries when article fetch or extraction fails. | This preserves offline readability even for blocked or malformed article pages. | Add extractor metrics so fallback rates are visible. |
 | 2026-05-26 | Extraction | xkcd smoke test exposed boilerplate extraction on pages without clean article markup. | The simple extractor currently prioritizes structural tags and lacks readability scoring. | Add readability-quality filtering before relying on broad web extraction. |
-| 2026-05-26 | Docker | Initial backend Docker image measured 176 MB, above the 150 MB target; removing `uvicorn[standard]` reduced it to 152 MB. | Extra runtime dependencies and bytecode pushed the image over target. | Install without bytecode and re-measure image size. |
+| 2026-05-26 | Docker | Initial backend Docker image measured 176 MB, above the 150 MB target; removing `uvicorn[standard]` reduced it to 152 MB; installing without bytecode reduced it to 146 MB. | Extra runtime dependencies and bytecode pushed the image over target. | Keep the backend image under 150 MB as dependencies are added. |
 
 ## Agent Notes
 

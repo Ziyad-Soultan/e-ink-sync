@@ -47,6 +47,7 @@ Verified:
 - LXC creation succeeded.
 - Docker runs inside the unprivileged LXC.
 - Backend Docker image builds.
+- Backend Docker image measured 146 MB after a no-cache rebuild, under the 150 MB target.
 - Backend starts through Docker Compose.
 - `/health` returns `database: ok`.
 - Real RSS feed add works with xkcd.
@@ -68,4 +69,3 @@ Known product note:
 ## Security Note
 
 The smoke `.env` inside `/opt/eink-sync` uses a temporary token. Replace it before treating the LXC as persistent infrastructure.
-
