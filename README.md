@@ -13,6 +13,7 @@ Start here:
 - [Android Client Spec](docs/android-client-spec.md)
 - [Testing Strategy](docs/testing-strategy.md)
 - [Progress And Spec Drift](docs/progress.md)
+- [Homelab Deployment Notes](docs/deployment-homelab.md)
 - [Research Sources](docs/research-sources.md)
 
 Core product sentence:

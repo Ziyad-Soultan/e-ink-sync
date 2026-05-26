@@ -34,10 +34,12 @@ Phase 1A: Backend core.
 - Cursor-based `GET /sync/changes` endpoint for feeds, post summaries, and post states.
 - Feed soft delete endpoint.
 - Feed tombstones in `GET /sync/changes`.
+- Homelab LXC smoke environment created and verified.
 
 ## In Progress
 
 - Broader parser fixture benchmark suite.
+- Backend Docker image footprint optimization.
 
 ## Next Planned
 
@@ -53,6 +55,8 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-05-24 | Testing | Added a future Jest suite placeholder before JS/TS code exists. | User wants Jest to become the eventual CI/CD contract/integration suite. | Activate when backend contract tests or browser extension work begins. |
 | 2026-05-24 | Posts DB | Used `source_updated_at` for source-provided post update time and kept `updated_at` for local row update time. | Avoided duplicate column names while preserving both concepts. | Ensure API maps this cleanly for clients. |
 | 2026-05-24 | Sync | Feed ingestion falls back to RSS/Atom summaries when article fetch or extraction fails. | This preserves offline readability even for blocked or malformed article pages. | Add extractor metrics so fallback rates are visible. |
+| 2026-05-26 | Extraction | xkcd smoke test exposed boilerplate extraction on pages without clean article markup. | The simple extractor currently prioritizes structural tags and lacks readability scoring. | Add readability-quality filtering before relying on broad web extraction. |
+| 2026-05-26 | Docker | Initial backend Docker image measured 176 MB, above the 150 MB target. | `uvicorn[standard]` pulled extra runtime dependencies not needed yet. | Slim runtime dependencies and re-measure image size. |
 
 ## Agent Notes
 
