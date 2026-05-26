@@ -2,6 +2,7 @@ from fastapi.testclient import TestClient
 
 from app.config import get_settings
 from app.feeds import FeedCreate, create_feed
+from app.feeds import delete_feed
 from app.main import app
 from app.posts import PostStateUpdate, list_latest_posts, update_post_state
 from app.sync import SyncRequest, run_sync, sync_changes
@@ -62,3 +63,28 @@ def test_sync_changes_endpoint_returns_changes(auth_headers: dict[str, str]) -> 
 
     assert response.status_code == 200
     assert response.json()["posts"][0]["title"] == "First Post"
+
+
+def test_sync_changes_returns_feed_tombstone_after_delete() -> None:
+    post_id = seed_synced_post()
+    settings = get_settings()
+    initial_changes = sync_changes(settings=settings)
+    feed_id = list_latest_posts(settings=settings)[0]["feed_id"]
+
+    delete_result = delete_feed(feed_id, settings=settings)
+    changes = sync_changes(since=initial_changes["cursor"], settings=settings)
+
+    assert delete_result is not None
+    assert changes["feeds"] == []
+    assert changes["posts"] == []
+    assert changes["states"] == []
+    assert changes["deleted"] == [
+        {
+            "entity_type": "feed",
+            "entity_id": feed_id,
+            "deleted_at": delete_result["deleted_at"],
+        }
+    ]
+    assert list_latest_posts(settings=settings) == []
+    client = TestClient(app)
+    assert client.get(f"/posts/{post_id}", headers={"Authorization": "Bearer test-token"}).status_code == 404

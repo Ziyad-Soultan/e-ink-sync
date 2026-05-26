@@ -103,6 +103,7 @@ Response:
     "last_error_at": null,
     "last_error_message": null,
     "consecutive_failure_count": 0,
+    "deleted_at": null,
     "created_at": "2026-05-24T12:00:00Z",
     "updated_at": "2026-05-24T12:00:00Z",
     "unread_count": 0
@@ -122,11 +123,16 @@ Response:
 ```json
 {
   "status": "deleted",
-  "feed_id": "feed_01HX..."
+  "feed_id": "feed_01HX...",
+  "deleted_at": "2026-05-24T12:00:00Z"
 }
 ```
 
-Soft delete is acceptable if preserving history.
+Feeds are soft-deleted. Deleted feeds are hidden from normal feed/post responses and returned through `/sync/changes` tombstones.
+
+Errors:
+
+- `404 feed_not_found`
 
 ## Posts
 
@@ -366,7 +372,13 @@ Response:
       "updated_at": "2026-05-24T12:00:00Z"
     }
   ],
-  "deleted": [],
+  "deleted": [
+    {
+      "entity_type": "feed",
+      "entity_id": "feed_01HX...",
+      "deleted_at": "2026-05-24T12:00:00Z"
+    }
+  ],
   "has_more": false
 }
 ```
@@ -378,7 +390,7 @@ Current implementation:
 - `since` is an ISO 8601 cursor string returned by a previous `/sync/changes` response.
 - Omit `since` for initial sync.
 - `posts` are metadata summaries; clients fetch full content via `GET /posts/{post_id}`.
-- `deleted` is currently always empty because soft delete/tombstones are not implemented yet.
+- `deleted` contains tombstones for soft-deleted entities, currently feed tombstones.
 
 ## Auth Profiles
 

@@ -18,12 +18,18 @@ def test_initialize_database_creates_phase_one_tables() -> None:
             "posts",
             "schema_migrations",
             "sync_runs",
+            "sync_tombstones",
         }
         columns = {
             row["name"]
             for row in connection.execute("PRAGMA table_info(post_content)").fetchall()
         }
         assert "extraction_ms" in columns
+        feed_columns = {
+            row["name"]
+            for row in connection.execute("PRAGMA table_info(feeds)").fetchall()
+        }
+        assert "deleted_at" in feed_columns
 
 
 def test_sqlite_pragmas_are_enabled() -> None:

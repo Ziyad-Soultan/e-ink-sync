@@ -36,6 +36,7 @@ def create_feed(feed: FeedCreate, settings: Settings | None = None) -> dict[str,
                     last_error_at,
                     last_error_message,
                     consecutive_failure_count,
+                    deleted_at,
                     created_at,
                     updated_at
                 """,
@@ -62,6 +63,7 @@ def list_feeds(settings: Settings | None = None) -> list[dict[str, Any]]:
                 feeds.last_error_at,
                 feeds.last_error_message,
                 feeds.consecutive_failure_count,
+                feeds.deleted_at,
                 feeds.created_at,
                 feeds.updated_at,
                 COALESCE(
@@ -78,12 +80,49 @@ def list_feeds(settings: Settings | None = None) -> list[dict[str, Any]]:
             FROM feeds
             LEFT JOIN posts ON posts.feed_id = feeds.id
             LEFT JOIN post_state ON post_state.post_id = posts.id
+            WHERE feeds.deleted_at IS NULL
             GROUP BY feeds.id
             ORDER BY feeds.created_at DESC
             """
         ).fetchall()
 
     return [serialize_feed(row) for row in rows]
+
+
+def delete_feed(feed_id: str, settings: Settings | None = None) -> dict[str, str] | None:
+    with closing(connect(settings or get_settings())) as connection:
+        row = connection.execute(
+            "SELECT id FROM feeds WHERE id = ? AND deleted_at IS NULL",
+            (feed_id,),
+        ).fetchone()
+        if row is None:
+            return None
+
+        deleted_at = connection.execute(
+            "SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now') AS deleted_at"
+        ).fetchone()["deleted_at"]
+        connection.execute(
+            """
+            UPDATE feeds
+            SET
+                deleted_at = ?,
+                updated_at = ?
+            WHERE id = ?
+            """,
+            (deleted_at, deleted_at, feed_id),
+        )
+        connection.execute(
+            """
+            INSERT INTO sync_tombstones (id, entity_type, entity_id, deleted_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(entity_type, entity_id) DO UPDATE SET
+                deleted_at = excluded.deleted_at
+            """,
+            (f"tombstone_feed_{feed_id}", "feed", feed_id, deleted_at),
+        )
+        connection.commit()
+
+    return {"status": "deleted", "feed_id": feed_id, "deleted_at": deleted_at}
 
 
 def normalize_feed_url(url: str) -> str:
@@ -115,6 +154,7 @@ def serialize_feed(row: sqlite3.Row) -> dict[str, Any]:
         "last_error_at": row["last_error_at"],
         "last_error_message": row["last_error_message"],
         "consecutive_failure_count": row["consecutive_failure_count"],
+        "deleted_at": row["deleted_at"] if "deleted_at" in row.keys() else None,
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
         "unread_count": row["unread_count"] if "unread_count" in row.keys() else 0,

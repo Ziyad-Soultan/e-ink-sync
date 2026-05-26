@@ -44,6 +44,7 @@ def list_latest_posts(limit: int = 50, settings: Settings | None = None) -> list
             FROM posts
             JOIN feeds ON feeds.id = posts.feed_id
             LEFT JOIN post_state ON post_state.post_id = posts.id
+            WHERE feeds.deleted_at IS NULL
             ORDER BY COALESCE(posts.published_at, posts.created_at) DESC
             LIMIT ?
             """,
@@ -74,7 +75,7 @@ def get_post(post_id: str, settings: Settings | None = None) -> dict[str, Any] |
             JOIN feeds ON feeds.id = posts.feed_id
             JOIN post_content ON post_content.post_id = posts.id
             LEFT JOIN post_state ON post_state.post_id = posts.id
-            WHERE posts.id = ?
+            WHERE posts.id = ? AND feeds.deleted_at IS NULL
             """,
             (post_id,),
         ).fetchone()
@@ -105,7 +106,12 @@ def update_post_state(
 ) -> dict[str, Any] | None:
     with closing(connect(settings or get_settings())) as connection:
         post_exists = connection.execute(
-            "SELECT 1 FROM posts WHERE id = ?",
+            """
+            SELECT 1
+            FROM posts
+            JOIN feeds ON feeds.id = posts.feed_id
+            WHERE posts.id = ? AND feeds.deleted_at IS NULL
+            """,
             (post_id,),
         ).fetchone()
         if post_exists is None:

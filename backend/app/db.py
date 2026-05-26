@@ -74,6 +74,7 @@ def create_schema(connection: sqlite3.Connection) -> None:
             last_error_at TEXT,
             last_error_message TEXT,
             consecutive_failure_count INTEGER NOT NULL DEFAULT 0,
+            deleted_at TEXT,
             created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
             updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
         );
@@ -138,10 +139,19 @@ def create_schema(connection: sqlite3.Connection) -> None:
             errors_json TEXT NOT NULL DEFAULT '[]'
         );
 
+        CREATE TABLE IF NOT EXISTS sync_tombstones (
+            id TEXT PRIMARY KEY,
+            entity_type TEXT NOT NULL,
+            entity_id TEXT NOT NULL,
+            deleted_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+            UNIQUE(entity_type, entity_id)
+        );
+
         INSERT OR IGNORE INTO schema_migrations(version) VALUES (1);
         """
     )
     ensure_column(connection, "post_content", "extraction_ms", "REAL NOT NULL DEFAULT 0")
+    ensure_column(connection, "feeds", "deleted_at", "TEXT")
 
 
 def ensure_column(

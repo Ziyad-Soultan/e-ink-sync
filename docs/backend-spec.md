@@ -62,6 +62,7 @@ Suggested columns:
 - `last_success_at`
 - `last_error_at`
 - `last_error_message`
+- `deleted_at`
 - `created_at`
 - `updated_at`
 
@@ -152,6 +153,17 @@ Suggested columns:
 - `posts_updated`
 - `errors_json`
 
+### sync_tombstones
+
+Tracks deleted entities for incremental client sync.
+
+Suggested columns:
+
+- `id`
+- `entity_type`
+- `entity_id`
+- `deleted_at`
+
 ## API Endpoints
 
 ### Health
@@ -181,7 +193,7 @@ Request:
 
 `DELETE /feeds/{feed_id}`
 
-Removes or disables a feed. Prefer soft delete if state preservation matters.
+Soft-deletes a feed and writes a sync tombstone. Deleted feeds are hidden from normal feed/post queries.
 
 ### Posts
 

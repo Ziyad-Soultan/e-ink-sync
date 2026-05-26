@@ -144,14 +144,20 @@ def sync_changes(
         feeds = changed_feeds(connection, since, safe_limit)
         posts = changed_posts(connection, since, safe_limit)
         states = changed_states(connection, since, safe_limit)
+        deleted = changed_deleted(connection, since, safe_limit)
 
-    has_more = len(feeds) == safe_limit or len(posts) == safe_limit or len(states) == safe_limit
+    has_more = (
+        len(feeds) == safe_limit
+        or len(posts) == safe_limit
+        or len(states) == safe_limit
+        or len(deleted) == safe_limit
+    )
     return {
         "cursor": cursor,
         "feeds": feeds,
         "posts": posts,
         "states": states,
-        "deleted": [],
+        "deleted": deleted,
         "has_more": has_more,
     }
 
@@ -163,7 +169,7 @@ def load_feeds(connection: Any, feed_ids: list[str] | None) -> list[Any]:
             f"""
             SELECT id, url, etag, last_modified
             FROM feeds
-            WHERE id IN ({placeholders})
+            WHERE id IN ({placeholders}) AND deleted_at IS NULL
             ORDER BY created_at ASC
             """,
             feed_ids,
@@ -173,6 +179,7 @@ def load_feeds(connection: Any, feed_ids: list[str] | None) -> list[Any]:
         """
         SELECT id, url, etag, last_modified
         FROM feeds
+        WHERE deleted_at IS NULL
         ORDER BY created_at ASC
         """
     ).fetchall()
@@ -192,6 +199,7 @@ def changed_feeds(connection: Any, since: str | None, limit: int) -> list[dict[s
             feeds.last_error_at,
             feeds.last_error_message,
             feeds.consecutive_failure_count,
+            feeds.deleted_at,
             feeds.created_at,
             feeds.updated_at,
             COALESCE(
@@ -208,7 +216,8 @@ def changed_feeds(connection: Any, since: str | None, limit: int) -> list[dict[s
         FROM feeds
         LEFT JOIN posts ON posts.feed_id = feeds.id
         LEFT JOIN post_state ON post_state.post_id = posts.id
-        WHERE {change_filter("feeds.updated_at", since)}
+        WHERE feeds.deleted_at IS NULL
+            AND {change_filter("feeds.updated_at", since)}
         GROUP BY feeds.id
         ORDER BY feeds.updated_at ASC
         LIMIT ?
@@ -228,6 +237,7 @@ def changed_feeds(connection: Any, since: str | None, limit: int) -> list[dict[s
             "last_error_at": row["last_error_at"],
             "last_error_message": row["last_error_message"],
             "consecutive_failure_count": row["consecutive_failure_count"],
+            "deleted_at": row["deleted_at"],
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
             "unread_count": row["unread_count"],
@@ -261,7 +271,8 @@ def changed_posts(connection: Any, since: str | None, limit: int) -> list[dict[s
         FROM posts
         JOIN feeds ON feeds.id = posts.feed_id
         LEFT JOIN post_state ON post_state.post_id = posts.id
-        WHERE {change_filter("posts.updated_at", since)}
+        WHERE feeds.deleted_at IS NULL
+            AND {change_filter("posts.updated_at", since)}
         ORDER BY posts.updated_at ASC
         LIMIT ?
         """,
@@ -292,6 +303,28 @@ def changed_states(connection: Any, since: str | None, limit: int) -> list[dict[
     ).fetchall()
 
     return [serialize_post_state(row) for row in rows]
+
+
+def changed_deleted(connection: Any, since: str | None, limit: int) -> list[dict[str, Any]]:
+    rows = connection.execute(
+        f"""
+        SELECT entity_type, entity_id, deleted_at
+        FROM sync_tombstones
+        WHERE {change_filter("deleted_at", since)}
+        ORDER BY deleted_at ASC
+        LIMIT ?
+        """,
+        change_params(since, limit),
+    ).fetchall()
+
+    return [
+        {
+            "entity_type": row["entity_type"],
+            "entity_id": row["entity_id"],
+            "deleted_at": row["deleted_at"],
+        }
+        for row in rows
+    ]
 
 
 def change_filter(column: str, since: str | None) -> str:

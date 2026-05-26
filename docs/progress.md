@@ -32,6 +32,8 @@ Phase 1A: Backend core.
 - Payload-size KPI tests for generated 2,000-word semantic articles.
 - Post read/archive/favorite/progress state update endpoint.
 - Cursor-based `GET /sync/changes` endpoint for feeds, post summaries, and post states.
+- Feed soft delete endpoint.
+- Feed tombstones in `GET /sync/changes`.
 
 ## In Progress
 
@@ -40,7 +42,7 @@ Phase 1A: Backend core.
 ## Next Planned
 
 - Broader parser benchmarks across real saved fixtures.
-- Feed deletion/tombstones for non-empty `deleted` sync changes.
+- Hardening sync cursor pagination and delete coverage beyond feeds.
 
 ## Spec Drift Log
 

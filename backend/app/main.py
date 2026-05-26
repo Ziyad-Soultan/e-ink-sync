@@ -7,7 +7,14 @@ from pydantic import BaseModel, Field, field_validator
 from app.auth import require_api_token
 from app.config import get_settings
 from app.db import database_status, initialize_database
-from app.feeds import DuplicateFeedError, FeedCreate, InvalidFeedUrlError, create_feed, list_feeds
+from app.feeds import (
+    DuplicateFeedError,
+    FeedCreate,
+    InvalidFeedUrlError,
+    create_feed,
+    delete_feed,
+    list_feeds,
+)
 from app.posts import PostStateUpdate, get_post, list_latest_posts, update_post_state
 from app.sync import SyncRequest, latest_sync_run, run_sync, sync_changes
 
@@ -94,6 +101,23 @@ def create_feed_endpoint(request: FeedCreateRequest) -> dict:
         ) from exc
 
     return {"feed": feed}
+
+
+@app.delete("/feeds/{feed_id}", dependencies=[Depends(require_api_token)])
+def delete_feed_endpoint(feed_id: str) -> dict:
+    result = delete_feed(feed_id)
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "error": {
+                    "code": "feed_not_found",
+                    "message": "Feed does not exist.",
+                    "details": {"feed_id": feed_id},
+                }
+            },
+        )
+    return result
 
 
 @app.get("/posts/latest", dependencies=[Depends(require_api_token)])
