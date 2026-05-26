@@ -14,6 +14,7 @@ import httpx
 from app.config import Settings, get_settings
 from app.content import block_text, blocks_from_text, extract_semantic_blocks, html_to_text, normalize_whitespace
 from app.db import connect
+from app.posts import serialize_post_state, serialize_post_summary
 
 ARTICLE_EXTRACTOR_VERSION = "article-html-v1"
 SUMMARY_EXTRACTOR_VERSION = "feed-summary-v1"
@@ -131,6 +132,30 @@ def latest_sync_run(settings: Settings | None = None) -> dict[str, Any] | None:
     return serialize_sync_run(row)
 
 
+def sync_changes(
+    since: str | None = None,
+    limit: int = 200,
+    settings: Settings | None = None,
+) -> dict[str, Any]:
+    cursor = utc_now()
+    safe_limit = max(1, min(limit, 500))
+
+    with closing(connect(settings or get_settings())) as connection:
+        feeds = changed_feeds(connection, since, safe_limit)
+        posts = changed_posts(connection, since, safe_limit)
+        states = changed_states(connection, since, safe_limit)
+
+    has_more = len(feeds) == safe_limit or len(posts) == safe_limit or len(states) == safe_limit
+    return {
+        "cursor": cursor,
+        "feeds": feeds,
+        "posts": posts,
+        "states": states,
+        "deleted": [],
+        "has_more": has_more,
+    }
+
+
 def load_feeds(connection: Any, feed_ids: list[str] | None) -> list[Any]:
     if feed_ids:
         placeholders = ",".join("?" for _ in feed_ids)
@@ -151,6 +176,134 @@ def load_feeds(connection: Any, feed_ids: list[str] | None) -> list[Any]:
         ORDER BY created_at ASC
         """
     ).fetchall()
+
+
+def changed_feeds(connection: Any, since: str | None, limit: int) -> list[dict[str, Any]]:
+    rows = connection.execute(
+        f"""
+        SELECT
+            feeds.id,
+            feeds.url,
+            feeds.site_url,
+            feeds.title,
+            feeds.description,
+            feeds.feed_type,
+            feeds.last_success_at,
+            feeds.last_error_at,
+            feeds.last_error_message,
+            feeds.consecutive_failure_count,
+            feeds.created_at,
+            feeds.updated_at,
+            COALESCE(
+                SUM(
+                    CASE
+                        WHEN posts.id IS NOT NULL
+                            AND (post_state.is_read IS NULL OR post_state.is_read = 0)
+                        THEN 1
+                        ELSE 0
+                    END
+                ),
+                0
+            ) AS unread_count
+        FROM feeds
+        LEFT JOIN posts ON posts.feed_id = feeds.id
+        LEFT JOIN post_state ON post_state.post_id = posts.id
+        WHERE {change_filter("feeds.updated_at", since)}
+        GROUP BY feeds.id
+        ORDER BY feeds.updated_at ASC
+        LIMIT ?
+        """,
+        change_params(since, limit),
+    ).fetchall()
+
+    return [
+        {
+            "id": row["id"],
+            "url": row["url"],
+            "site_url": row["site_url"],
+            "title": row["title"],
+            "description": row["description"],
+            "feed_type": row["feed_type"],
+            "last_success_at": row["last_success_at"],
+            "last_error_at": row["last_error_at"],
+            "last_error_message": row["last_error_message"],
+            "consecutive_failure_count": row["consecutive_failure_count"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+            "unread_count": row["unread_count"],
+        }
+        for row in rows
+    ]
+
+
+def changed_posts(connection: Any, since: str | None, limit: int) -> list[dict[str, Any]]:
+    rows = connection.execute(
+        f"""
+        SELECT
+            posts.id,
+            posts.feed_id,
+            feeds.title AS feed_title,
+            posts.title,
+            posts.author,
+            posts.summary,
+            posts.canonical_url,
+            posts.published_at,
+            posts.source_updated_at,
+            posts.word_count,
+            posts.reading_time_minutes,
+            posts.created_at,
+            posts.updated_at,
+            COALESCE(post_state.is_read, 0) AS is_read,
+            COALESCE(post_state.is_archived, 0) AS is_archived,
+            COALESCE(post_state.is_favorite, 0) AS is_favorite,
+            COALESCE(post_state.progress_percent, 0) AS progress_percent,
+            post_state.position_ref
+        FROM posts
+        JOIN feeds ON feeds.id = posts.feed_id
+        LEFT JOIN post_state ON post_state.post_id = posts.id
+        WHERE {change_filter("posts.updated_at", since)}
+        ORDER BY posts.updated_at ASC
+        LIMIT ?
+        """,
+        change_params(since, limit),
+    ).fetchall()
+
+    return [serialize_post_summary(row) for row in rows]
+
+
+def changed_states(connection: Any, since: str | None, limit: int) -> list[dict[str, Any]]:
+    rows = connection.execute(
+        f"""
+        SELECT
+            post_id,
+            is_read,
+            is_archived,
+            is_favorite,
+            progress_percent,
+            position_ref,
+            last_read_at,
+            updated_at
+        FROM post_state
+        WHERE {change_filter("updated_at", since)}
+        ORDER BY updated_at ASC
+        LIMIT ?
+        """,
+        change_params(since, limit),
+    ).fetchall()
+
+    return [serialize_post_state(row) for row in rows]
+
+
+def change_filter(column: str, since: str | None) -> str:
+    if since is None:
+        return "1 = 1"
+    return f"{column} > ?"
+
+
+def change_params(since: str | None, limit: int) -> tuple[Any, ...]:
+    if since is None:
+        return (limit,)
+    return (since, limit)
 
 
 def sync_feed(

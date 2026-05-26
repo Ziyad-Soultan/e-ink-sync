@@ -31,6 +31,7 @@ Phase 1A: Backend core.
 - Parser extraction timing stored on `post_content.extraction_ms`.
 - Payload-size KPI tests for generated 2,000-word semantic articles.
 - Post read/archive/favorite/progress state update endpoint.
+- Cursor-based `GET /sync/changes` endpoint for feeds, post summaries, and post states.
 
 ## In Progress
 
@@ -39,7 +40,7 @@ Phase 1A: Backend core.
 ## Next Planned
 
 - Broader parser benchmarks across real saved fixtures.
-- Cursor-based sync changes endpoint.
+- Feed deletion/tombstones for non-empty `deleted` sync changes.
 
 ## Spec Drift Log
 

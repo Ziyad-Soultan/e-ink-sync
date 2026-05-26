@@ -9,7 +9,7 @@ from app.config import get_settings
 from app.db import database_status, initialize_database
 from app.feeds import DuplicateFeedError, FeedCreate, InvalidFeedUrlError, create_feed, list_feeds
 from app.posts import PostStateUpdate, get_post, list_latest_posts, update_post_state
-from app.sync import SyncRequest, latest_sync_run, run_sync
+from app.sync import SyncRequest, latest_sync_run, run_sync, sync_changes
 
 
 class FeedCreateRequest(BaseModel):
@@ -147,6 +147,11 @@ def update_post_state_endpoint(post_id: str, request: PostStateUpdateRequest) ->
 @app.get("/sync/status", dependencies=[Depends(require_api_token)])
 def sync_status() -> dict:
     return {"sync_run": latest_sync_run()}
+
+
+@app.get("/sync/changes", dependencies=[Depends(require_api_token)])
+def get_sync_changes(since: str | None = None, limit: int = 200) -> dict:
+    return sync_changes(since=since, limit=limit)
 
 
 @app.post("/sync", dependencies=[Depends(require_api_token)])

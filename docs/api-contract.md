@@ -314,15 +314,71 @@ Response:
 ```json
 {
   "cursor": "cursor_20260524_120000_abc",
-  "feeds": [],
-  "posts": [],
-  "states": [],
+  "feeds": [
+    {
+      "id": "feed_01HX...",
+      "url": "https://example.com/feed.xml",
+      "site_url": "https://example.com",
+      "title": "Example",
+      "description": null,
+      "feed_type": "rss",
+      "last_success_at": "2026-05-24T12:00:00Z",
+      "last_error_at": null,
+      "last_error_message": null,
+      "consecutive_failure_count": 0,
+      "created_at": "2026-05-24T12:00:00Z",
+      "updated_at": "2026-05-24T12:00:00Z",
+      "unread_count": 12
+    }
+  ],
+  "posts": [
+    {
+      "id": "post_01HX...",
+      "feed_id": "feed_01HX...",
+      "feed_title": "Example",
+      "title": "Example Article",
+      "author": "Author Name",
+      "summary": "Short sanitized summary...",
+      "canonical_url": "https://example.com/article",
+      "published_at": "2026-05-24T12:00:00Z",
+      "updated_at": "2026-05-24T12:00:00Z",
+      "word_count": 2034,
+      "reading_time_minutes": 10,
+      "created_at": "2026-05-24T12:00:00Z",
+      "state": {
+        "is_read": false,
+        "is_archived": false,
+        "is_favorite": false,
+        "progress_percent": 0,
+        "position_ref": null
+      }
+    }
+  ],
+  "states": [
+    {
+      "post_id": "post_01HX...",
+      "is_read": false,
+      "is_archived": false,
+      "is_favorite": false,
+      "progress_percent": 0,
+      "position_ref": null,
+      "last_read_at": null,
+      "updated_at": "2026-05-24T12:00:00Z"
+    }
+  ],
   "deleted": [],
   "has_more": false
 }
 ```
 
 Initial sync may return metadata first and allow the client to fetch article bodies lazily.
+
+Current implementation:
+
+- `since` is an ISO 8601 cursor string returned by a previous `/sync/changes` response.
+- Omit `since` for initial sync.
+- `posts` are metadata summaries; clients fetch full content via `GET /posts/{post_id}`.
+- `deleted` is currently always empty because soft delete/tombstones are not implemented yet.
 
 ## Auth Profiles
 
