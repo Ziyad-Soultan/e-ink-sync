@@ -57,6 +57,7 @@ Verified:
 - Post detail endpoint works.
 - Post state update endpoint works.
 - Feed deletion emits one feed tombstone plus post tombstones for synced posts under that feed.
+- OPML import endpoint creates valid feeds, skips duplicates, and reports invalid URLs.
 
 Known environment note:
 
