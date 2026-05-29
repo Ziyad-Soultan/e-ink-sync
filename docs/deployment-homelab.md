@@ -56,6 +56,7 @@ Verified:
 - Sync changes endpoint returns feeds, posts, states.
 - Post detail endpoint works.
 - Post state update endpoint works.
+- Feed deletion emits one feed tombstone plus post tombstones for synced posts under that feed.
 
 Known environment note:
 
