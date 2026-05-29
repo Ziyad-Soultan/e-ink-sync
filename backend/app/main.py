@@ -18,6 +18,13 @@ from app.feeds import (
     list_feeds,
 )
 from app.posts import PostStateUpdate, get_post, list_latest_posts, update_post_state
+from app.saved_pages import (
+    InvalidSavedPageUrlError,
+    SavedPageCreate,
+    SavedPageExtractionError,
+    SavedPageFetchError,
+    save_page,
+)
 from app.sync import InvalidSyncCursorError, SyncRequest, latest_sync_run, run_sync, sync_changes
 
 
@@ -28,6 +35,12 @@ class FeedCreateRequest(BaseModel):
 
 class OpmlImportRequest(BaseModel):
     opml: str = Field(min_length=1, max_length=2_000_000)
+
+
+class SavedPageCreateRequest(BaseModel):
+    url: str = Field(min_length=1)
+    title: str | None = None
+    selected_text: str | None = Field(default=None, max_length=200_000)
 
 
 class SyncRunRequest(BaseModel):
@@ -163,6 +176,53 @@ def get_post_endpoint(post_id: str) -> dict:
             },
         )
     return {"post": post}
+
+
+@app.post("/saved-pages", dependencies=[Depends(require_api_token)], status_code=status.HTTP_201_CREATED)
+def create_saved_page_endpoint(request: SavedPageCreateRequest) -> dict:
+    try:
+        saved_page = save_page(
+            SavedPageCreate(
+                url=request.url,
+                title=request.title,
+                selected_text=request.selected_text,
+            )
+        )
+    except InvalidSavedPageUrlError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": {
+                    "code": "invalid_saved_page_url",
+                    "message": "Saved page URL must be an absolute http or https URL.",
+                    "details": {"url": exc.url},
+                }
+            },
+        ) from exc
+    except SavedPageFetchError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "error": {
+                    "code": "saved_page_fetch_failed",
+                    "message": "Saved page could not be fetched.",
+                    "details": {"url": exc.url, "status_code": exc.status_code},
+                }
+            },
+        ) from exc
+    except SavedPageExtractionError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": {
+                    "code": "saved_page_not_extractable",
+                    "message": "Saved page did not contain extractable article text.",
+                    "details": {"url": exc.url},
+                }
+            },
+        ) from exc
+
+    return {"saved_page": saved_page}
 
 
 @app.post("/posts/{post_id}/state", dependencies=[Depends(require_api_token)])

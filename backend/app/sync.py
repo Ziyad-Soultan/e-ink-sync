@@ -208,7 +208,9 @@ def load_feeds(connection: Any, feed_ids: list[str] | None) -> list[Any]:
             f"""
             SELECT id, url, etag, last_modified
             FROM feeds
-            WHERE id IN ({placeholders}) AND deleted_at IS NULL
+            WHERE id IN ({placeholders})
+                AND deleted_at IS NULL
+                AND feed_type IN ('rss', 'substack')
             ORDER BY created_at ASC
             """,
             feed_ids,
@@ -219,6 +221,7 @@ def load_feeds(connection: Any, feed_ids: list[str] | None) -> list[Any]:
         SELECT id, url, etag, last_modified
         FROM feeds
         WHERE deleted_at IS NULL
+            AND feed_type IN ('rss', 'substack')
         ORDER BY created_at ASC
         """
     ).fetchall()

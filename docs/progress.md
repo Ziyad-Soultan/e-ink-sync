@@ -27,6 +27,7 @@ Phase 1A: Backend core.
 - Latest posts endpoint backed by SQLite.
 - Sync status endpoint backed by SQLite.
 - Full article HTML fetching for feed entries with canonical links.
+- Manual saved URL endpoint backed by semantic extraction.
 - Semantic HTML extraction for headings, paragraphs, blockquotes, lists, rules, and preformatted text.
 - Post detail endpoint backed by stored semantic content.
 - Parser extraction timing stored on `post_content.extraction_ms`.
@@ -46,7 +47,7 @@ Phase 1A: Backend core.
 
 ## Next Planned
 
-- Choose the next backend ingestion feature: manual saved URL endpoint or OPML export.
+- Choose the next backend feature: OPML export, parser readability scoring, or CI workflow.
 
 ## Spec Drift Log
 
@@ -63,6 +64,7 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-05-29 | Sync | `/sync/changes` now returns opaque `syncv1:` cursors instead of timestamp-only cursors. | Timestamp-only pagination can skip rows when multiple changes share the same millisecond timestamp. | Keep accepting legacy ISO cursors until no local clients depend on them. |
 | 2026-05-29 | Sync Deletes | Deleting a feed now emits post tombstones for posts under that feed. | Offline clients need explicit purge records for cached posts, not only a parent feed tombstone. | Add individual post delete only if the product needs it. |
 | 2026-05-29 | Feeds | Added JSON-based OPML import instead of multipart upload. | Avoids adding `python-multipart` and keeps the backend image small while proving import behavior. | Add multipart file upload only if client UX needs it. |
+| 2026-05-29 | Saved Pages | Saved pages use an internal `Saved Pages` feed with `feed_type: saved`; normal sync fetches only `rss` and `substack` feeds. | Avoids a separate source table while preventing the internal saved-page source from being fetched as RSS. | Revisit if saved pages need their own source metadata. |
 
 ## Agent Notes
 

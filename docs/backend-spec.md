@@ -203,6 +203,13 @@ Soft-deletes a feed and writes a sync tombstone. Deleted feeds are hidden from n
 
 ### Posts
 
+`POST /saved-pages`
+
+Fetches and stores a single article URL as semantic content under an internal
+`Saved Pages` source. If `selected_text` is supplied, the backend stores that
+text directly without fetching the URL. The internal source uses `feed_type: saved`
+and is excluded from RSS/Atom sync fetches.
+
 `GET /posts/latest?limit=50&cursor=...`
 
 Returns post metadata, not full content by default.

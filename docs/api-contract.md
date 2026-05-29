@@ -512,11 +512,12 @@ Response:
 }
 ```
 
-## Future Endpoint: Saved Pages
-
-Not required for core MVP, but likely soon.
+## Saved Pages
 
 ### POST /saved-pages
+
+Fetches and stores a single article URL as semantic content. This is the backend
+primitive for future browser-extension saves and Android share-sheet saves.
 
 Request:
 
@@ -532,7 +533,32 @@ Response:
 
 ```json
 {
-  "status": "queued",
-  "post_id": "post_01HX..."
+  "saved_page": {
+    "post_id": "post_01HX...",
+    "feed_id": "feed_saved_pages",
+    "created": true,
+    "updated": false,
+    "url": "https://example.com/article",
+    "title": "Example Article",
+    "word_count": 2034,
+    "reading_time_minutes": 10,
+    "payload_bytes": 24000,
+    "extraction_ms": 42.5,
+    "extractor_version": "saved-page-html-v1"
+  }
 }
 ```
+
+Implementation notes:
+
+- Saved pages are stored under an internal `Saved Pages` feed.
+- The internal saved-pages feed has `feed_type: saved` and is not fetched by `POST /sync`.
+- If `selected_text` is supplied, the backend stores that text directly and does not fetch the URL.
+- If `selected_text` is omitted, the backend fetches the URL and extracts semantic article blocks.
+- Saving the same canonical URL again updates the existing post content.
+
+Errors:
+
+- `422 invalid_saved_page_url`
+- `422 saved_page_not_extractable`
+- `502 saved_page_fetch_failed`
