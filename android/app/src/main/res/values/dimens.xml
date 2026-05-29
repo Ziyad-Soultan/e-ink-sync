@@ -1,0 +1,5 @@
+<resources>
+    <dimen name="reader_margin">28dp</dimen>
+    <dimen name="reader_text_size">20sp</dimen>
+    <dimen name="reader_footer_text_size">12sp</dimen>
+</resources>

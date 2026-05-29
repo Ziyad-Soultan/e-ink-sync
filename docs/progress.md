@@ -4,7 +4,7 @@ This is the living project ledger. Use it to keep future agents aligned on what 
 
 ## Current Phase
 
-Phase 1A: Backend core.
+Phase 2A: Android reader foundation.
 
 ## Implemented
 
@@ -40,14 +40,20 @@ Phase 1A: Backend core.
 - Feed tombstones in `GET /sync/changes`.
 - Post tombstones in `GET /sync/changes` when deleting a feed.
 - Homelab LXC smoke environment created and verified.
+- Native Android project scaffold under `android`.
+- Platform-Views-only reader shell with no WebView, no Compose, no cross-platform UI framework, and no reader animations.
+- Static high-contrast reader surface with discrete left/right tap zones.
+- Generic Android refresh-controller abstraction.
 
 ## In Progress
 
-- None.
+- Android local cache, backend configuration, sync client, and real semantic article rendering.
 
 ## Next Planned
 
-- Choose the next backend feature: OPML export, parser readability scoring, or CI workflow.
+- Add Android backend configuration and local cache schema.
+- Wire the Android reader to cached semantic article JSON.
+- Add Android build validation once JDK, Gradle, and Android SDK are installed locally or in CI.
 
 ## Spec Drift Log
 
@@ -65,6 +71,8 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-05-29 | Sync Deletes | Deleting a feed now emits post tombstones for posts under that feed. | Offline clients need explicit purge records for cached posts, not only a parent feed tombstone. | Add individual post delete only if the product needs it. |
 | 2026-05-29 | Feeds | Added JSON-based OPML import instead of multipart upload. | Avoids adding `python-multipart` and keeps the backend image small while proving import behavior. | Add multipart file upload only if client UX needs it. |
 | 2026-05-29 | Saved Pages | Saved pages use an internal `Saved Pages` feed with `feed_type: saved`; normal sync fetches only `rss` and `substack` feeds. | Avoids a separate source table while preventing the internal saved-page source from being fetched as RSS. | Revisit if saved pages need their own source metadata. |
+| 2026-05-29 | Android | Started with platform Android Views and a custom reader surface instead of Compose. | The reader needs auditable no-animation behavior and a small dependency footprint for low-spec e-ink devices. | Revisit Compose only for non-reader screens after the native reader loop is proven. |
+| 2026-05-29 | Android Validation | Android scaffold was added without local APK build validation. | The current machine has no Java, Gradle, ADB, or Android SDK on PATH. | Install Android toolchain or add CI before claiming Android build success. |
 
 ## Agent Notes
 

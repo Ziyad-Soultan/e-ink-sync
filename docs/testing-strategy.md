@@ -69,6 +69,11 @@ Focus:
 - Offline cache.
 - Read-state persistence.
 
+Current state:
+
+- Android project scaffold exists under `android`.
+- Local Android build/tests are not validated yet because Java, Gradle, ADB, and Android SDK are not installed on the current machine PATH.
+
 ## CI/CD Direction
 
 Initial GitHub Actions should eventually run:

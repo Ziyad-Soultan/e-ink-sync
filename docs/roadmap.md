@@ -2,7 +2,7 @@
 
 ## Phase 0: Documentation And Decisions
 
-Status: in progress.
+Status: usable, ongoing maintenance.
 
 Deliverables:
 
@@ -17,6 +17,8 @@ Exit criteria:
 - Future agents can understand what to build without re-litigating the product direction.
 
 ## Phase 1A: Backend Core
+
+Status: implemented for MVP baseline; still needs hardening.
 
 Deliverables:
 
@@ -38,6 +40,8 @@ Exit criteria:
 - Parser timing and payload size are logged or testable.
 
 ## Phase 1B: API And Sync Contract
+
+Status: implemented for MVP baseline; still needs client validation.
 
 Deliverables:
 
@@ -72,6 +76,8 @@ Exit criteria:
 - Cookie material is never logged.
 
 ## Phase 2A: Android Reader MVP
+
+Status: started.
 
 Deliverables:
 

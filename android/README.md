@@ -1,0 +1,63 @@
+# Android Client
+
+This directory contains the native Android client scaffold for E-Ink Sync.
+
+## Current State
+
+Phase 2A has started with a minimal Kotlin Android project using platform Android Views.
+
+Implemented in this scaffold:
+
+- Native Android project structure.
+- No Compose, Flutter, React Native, or WebView reader surface.
+- A high-contrast reader shell.
+- Discrete left/right tap zones for previous/next page.
+- A generic refresh-controller abstraction.
+- App/window animation disabling at the activity/theme level.
+
+Not implemented yet:
+
+- Backend URL/token configuration screen.
+- Local database/cache.
+- API sync client.
+- Real semantic JSON parsing.
+- Persistent reading progress.
+- Device-specific e-ink refresh APIs.
+
+## Toolchain
+
+This project expects:
+
+- JDK 17 or newer.
+- Android SDK with `compileSdk` 35 installed.
+- Gradle or a generated Gradle wrapper.
+
+This repository does not currently track a Gradle wrapper JAR. Generate one from a machine with Gradle installed before expecting `./gradlew` commands to work.
+
+## Validation Commands
+
+From this directory, once the Android toolchain exists:
+
+```bash
+gradle :app:assembleDebug
+gradle :app:testDebugUnitTest
+```
+
+Device smoke check once ADB is available:
+
+```bash
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n com.einksync.reader/.MainActivity
+```
+
+## E-Ink Constraints
+
+Keep these rules intact:
+
+- No reader animations.
+- No smooth scrolling.
+- No WebView article rendering.
+- No loading spinner in the reader surface.
+- Pure black text on pure white background.
+- Static page turns only.
+- Cache pagination before page turns once real content is wired in.

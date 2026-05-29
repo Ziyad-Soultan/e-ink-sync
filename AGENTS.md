@@ -39,14 +39,15 @@ Build a calm, private reading system for the open web and the user's own books, 
 
 ## Current Phase Bias
 
-Prefer Phase 1 work:
+Prefer Phase 2A work:
 
-- Backend sync engine.
-- SQLite schema.
-- RSS/Atom and public Substack ingestion.
-- Sanitized semantic content model.
-- JSON API.
-- Parser and payload benchmarks.
+- Native Android reader scaffold.
+- Backend URL/token configuration.
+- Local cache.
+- Feed/post list.
+- Article sync.
+- Offline static paginated reader.
+- Reader no-animation enforcement.
 
 ## Validation
 

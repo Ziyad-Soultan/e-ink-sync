@@ -11,6 +11,7 @@ Start here:
 - [API Contract](docs/api-contract.md)
 - [Backend Spec](docs/backend-spec.md)
 - [Android Client Spec](docs/android-client-spec.md)
+- [Android Client Scaffold](android/README.md)
 - [Testing Strategy](docs/testing-strategy.md)
 - [Progress And Spec Drift](docs/progress.md)
 - [Homelab Deployment Notes](docs/deployment-homelab.md)

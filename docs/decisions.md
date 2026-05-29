@@ -80,3 +80,19 @@ Consequences:
 
 - The core reader will be usable as a normal Android app first.
 
+## 2026-05-29: Android Views First
+
+Decision:
+
+- Start the Android reader with native platform Views instead of Compose, WebView, Flutter, or React Native.
+
+Context:
+
+- The first client milestone is a predictable e-ink reading surface with no animations and strict page turns.
+- Platform Views keep dependencies small and make it easier to audit animation and invalidation behavior.
+
+Consequences:
+
+- The reader starts as a custom `View` drawing static pages.
+- Compose can be reconsidered later only for non-reader screens if it does not introduce animation or memory risk.
+- WebView remains banned for article rendering.

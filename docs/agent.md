@@ -41,16 +41,17 @@ Preserve these priorities:
 
 ## Current Phase Bias
 
-Until the codebase proves otherwise, bias toward Phase 1:
+Until the user redirects again, bias toward Phase 2A:
 
-- Backend sync engine.
-- SQLite schema.
-- RSS/Atom and public Substack feed ingestion.
-- Sanitized semantic content model.
-- JSON API contract.
-- Parser and payload benchmarks.
+- Native Android reader app.
+- Backend URL/token configuration.
+- Local cache and offline reading.
+- Feed/post list.
+- Article sync.
+- Static paginated reader.
+- No-animation enforcement.
 
-Do not jump to Android, kiosk, browser extension, EPUB, or hosted SaaS unless the user explicitly asks.
+Do not jump to kiosk, browser extension, EPUB, or hosted SaaS unless the user explicitly asks.
 
 ## Non-Negotiables
 
