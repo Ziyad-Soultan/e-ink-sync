@@ -27,7 +27,8 @@ def html_to_text(value: str | None) -> str:
 
 
 def normalize_whitespace(value: str) -> str:
-    return sub(r"\s+", " ", value).strip()
+    text = sub(r"\s+", " ", value).strip()
+    return sub(r"\s+([,.;:!?])", r"\1", text)
 
 
 def blocks_from_text(value: str) -> list[list[str]]:
@@ -37,10 +38,31 @@ def blocks_from_text(value: str) -> list[list[str]]:
     return [["p", text]]
 
 
+BOILERPLATE_SELECTORS = (
+    "script",
+    "style",
+    "iframe",
+    "form",
+    "input",
+    "button",
+    "svg",
+    "noscript",
+    "nav",
+    "header",
+    "footer",
+    "aside",
+    "menu",
+    '[role="navigation"]',
+    '[role="banner"]',
+    '[role="contentinfo"]',
+    '[aria-hidden="true"]',
+)
+
+
 def extract_semantic_blocks(html: str | bytes) -> list[list[Any]]:
     parser = SelectolaxParser(html)
 
-    for node in parser.css("script, style, iframe, form, input, button, svg, noscript"):
+    for node in parser.css(", ".join(BOILERPLATE_SELECTORS)):
         node.decompose()
 
     root = first_node(parser, ["article", "main", '[role="main"]', "body"])
@@ -48,8 +70,13 @@ def extract_semantic_blocks(html: str | bytes) -> list[list[Any]]:
         return []
 
     blocks: list[list[Any]] = []
-    for node in root.css("h1, h2, h3, p, blockquote, pre, ul, ol, hr"):
+    for node in root.traverse():
         tag = node.tag
+        if tag in {"h1", "h2", "h3", "p", "blockquote", "pre"} and has_ancestor_tag(
+            node,
+            {"ul", "ol"},
+        ):
+            continue
         if tag in {"h1", "h2", "h3", "p", "blockquote", "pre"}:
             text = normalize_whitespace(node.text(separator=" "))
             if text:
@@ -74,6 +101,15 @@ def first_node(parser: SelectolaxParser, selectors: list[str]) -> Any | None:
         if node is not None:
             return node
     return None
+
+
+def has_ancestor_tag(node: Any, tags: set[str]) -> bool:
+    parent = node.parent
+    while parent is not None:
+        if parent.tag in tags:
+            return True
+        parent = parent.parent
+    return False
 
 
 def block_text(blocks: list[list[Any]]) -> str:

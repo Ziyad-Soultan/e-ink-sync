@@ -30,6 +30,7 @@ Phase 1A: Backend core.
 - Post detail endpoint backed by stored semantic content.
 - Parser extraction timing stored on `post_content.extraction_ms`.
 - Payload-size KPI tests for generated 2,000-word semantic articles.
+- Parser fixture tests for semantic block order, boilerplate stripping, extraction timing, and payload size.
 - Post read/archive/favorite/progress state update endpoint.
 - Cursor-based `GET /sync/changes` endpoint for feeds, post summaries, and post states.
 - Feed soft delete endpoint.
@@ -38,11 +39,10 @@ Phase 1A: Backend core.
 
 ## In Progress
 
-- Broader parser fixture benchmark suite.
+- Sync cursor pagination hardening.
 
 ## Next Planned
 
-- Broader parser benchmarks across real saved fixtures.
 - Hardening sync cursor pagination and delete coverage beyond feeds.
 
 ## Spec Drift Log
@@ -56,6 +56,7 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-05-24 | Sync | Feed ingestion falls back to RSS/Atom summaries when article fetch or extraction fails. | This preserves offline readability even for blocked or malformed article pages. | Add extractor metrics so fallback rates are visible. |
 | 2026-05-26 | Extraction | xkcd smoke test exposed boilerplate extraction on pages without clean article markup. | The simple extractor currently prioritizes structural tags and lacks readability scoring. | Add readability-quality filtering before relying on broad web extraction. |
 | 2026-05-26 | Docker | Initial backend Docker image measured 176 MB, above the 150 MB target; removing `uvicorn[standard]` reduced it to 152 MB; installing without bytecode reduced it to 146 MB. | Extra runtime dependencies and bytecode pushed the image over target. | Keep the backend image under 150 MB as dependencies are added. |
+| 2026-05-29 | Extraction | Extractor now strips common page chrome and walks semantic nodes in DOM order instead of grouped selector order. | Parser fixtures exposed out-of-order blocks and boilerplate leaking into body fallback payloads. | Still add readability scoring for pages with weak markup. |
 
 ## Agent Notes
 

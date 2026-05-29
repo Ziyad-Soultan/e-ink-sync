@@ -18,6 +18,12 @@ Use for:
 - Content sanitization units.
 - Parser timing and payload-size benchmarks where practical.
 
+Parser fixtures:
+
+- Store saved HTML fixtures in `backend/tests/fixtures/html`.
+- Assert semantic block order, boilerplate stripping, extraction timing, and compact payload size.
+- Prefer deterministic local fixtures over live web requests in CI.
+
 Run from `backend`:
 
 ```bash
@@ -73,4 +79,3 @@ Initial GitHub Actions should eventually run:
 - Docker build smoke test.
 
 Do not add CI/CD secrets or deployment automation until the core backend is stable.
-
