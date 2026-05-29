@@ -20,6 +20,7 @@ Phase 1A: Backend core.
 - API token auth dependency.
 - Feed registration endpoint.
 - Feed listing endpoint.
+- OPML feed import endpoint.
 - Python backend tests.
 - Placeholder Jest test-suite directory at `tests/jest`.
 - RSS/Atom feed sync ingestion.
@@ -45,7 +46,7 @@ Phase 1A: Backend core.
 
 ## Next Planned
 
-- Choose the next backend ingestion feature: OPML import or manual saved URL endpoint.
+- Choose the next backend ingestion feature: manual saved URL endpoint or OPML export.
 
 ## Spec Drift Log
 
@@ -61,6 +62,7 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-05-29 | Extraction | Extractor now strips common page chrome and walks semantic nodes in DOM order instead of grouped selector order. | Parser fixtures exposed out-of-order blocks and boilerplate leaking into body fallback payloads. | Still add readability scoring for pages with weak markup. |
 | 2026-05-29 | Sync | `/sync/changes` now returns opaque `syncv1:` cursors instead of timestamp-only cursors. | Timestamp-only pagination can skip rows when multiple changes share the same millisecond timestamp. | Keep accepting legacy ISO cursors until no local clients depend on them. |
 | 2026-05-29 | Sync Deletes | Deleting a feed now emits post tombstones for posts under that feed. | Offline clients need explicit purge records for cached posts, not only a parent feed tombstone. | Add individual post delete only if the product needs it. |
+| 2026-05-29 | Feeds | Added JSON-based OPML import instead of multipart upload. | Avoids adding `python-multipart` and keeps the backend image small while proving import behavior. | Add multipart file upload only if client UX needs it. |
 
 ## Agent Notes
 

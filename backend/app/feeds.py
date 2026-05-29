@@ -4,6 +4,7 @@ import sqlite3
 from typing import Any
 from urllib.parse import urlparse
 from uuid import uuid4
+from xml.etree import ElementTree
 
 from app.config import Settings, get_settings
 from app.db import connect
@@ -11,6 +12,12 @@ from app.db import connect
 
 @dataclass(frozen=True)
 class FeedCreate:
+    url: str
+    title: str | None = None
+
+
+@dataclass(frozen=True)
+class OpmlFeedCandidate:
     url: str
     title: str | None = None
 
@@ -46,6 +53,126 @@ def create_feed(feed: FeedCreate, settings: Settings | None = None) -> dict[str,
             return serialize_feed(row)
     except sqlite3.IntegrityError as exc:
         raise DuplicateFeedError(normalized_url) from exc
+
+
+def import_opml_feeds(opml: str, settings: Settings | None = None) -> dict[str, Any]:
+    candidates = parse_opml_feed_candidates(opml)
+    created: list[dict[str, Any]] = []
+    skipped: list[dict[str, str | None]] = []
+    invalid: list[dict[str, str]] = []
+    seen_urls: set[str] = set()
+
+    with closing(connect(settings or get_settings())) as connection:
+        for candidate in candidates:
+            try:
+                normalized_url = normalize_feed_url(candidate.url)
+            except InvalidFeedUrlError:
+                invalid.append({"url": candidate.url, "reason": "invalid_feed_url"})
+                continue
+
+            if normalized_url in seen_urls:
+                skipped.append(
+                    {
+                        "url": normalized_url,
+                        "reason": "duplicate_in_import",
+                        "feed_id": None,
+                    }
+                )
+                continue
+            seen_urls.add(normalized_url)
+
+            existing = connection.execute(
+                "SELECT id FROM feeds WHERE url = ?",
+                (normalized_url,),
+            ).fetchone()
+            if existing is not None:
+                skipped.append(
+                    {
+                        "url": normalized_url,
+                        "reason": "duplicate_feed",
+                        "feed_id": existing["id"],
+                    }
+                )
+                continue
+
+            feed_id = f"feed_{uuid4().hex}"
+            row = connection.execute(
+                """
+                INSERT INTO feeds (id, url, title, feed_type)
+                VALUES (?, ?, ?, ?)
+                RETURNING
+                    id,
+                    url,
+                    site_url,
+                    title,
+                    description,
+                    feed_type,
+                    last_success_at,
+                    last_error_at,
+                    last_error_message,
+                    consecutive_failure_count,
+                    deleted_at,
+                    created_at,
+                    updated_at
+                """,
+                (
+                    feed_id,
+                    normalized_url,
+                    candidate.title,
+                    detect_feed_type(normalized_url),
+                ),
+            ).fetchone()
+            created.append(serialize_feed(row))
+
+        connection.commit()
+
+    return {
+        "created_count": len(created),
+        "skipped_count": len(skipped),
+        "invalid_count": len(invalid),
+        "created": created,
+        "skipped": skipped,
+        "invalid": invalid,
+    }
+
+
+def parse_opml_feed_candidates(opml: str) -> list[OpmlFeedCandidate]:
+    try:
+        root = ElementTree.fromstring(opml)
+    except ElementTree.ParseError as exc:
+        raise InvalidOpmlError("OPML XML is malformed.") from exc
+
+    if local_name(root.tag).lower() != "opml":
+        raise InvalidOpmlError("OPML root element must be <opml>.")
+
+    candidates: list[OpmlFeedCandidate] = []
+    for outline in root.iter():
+        if local_name(outline.tag).lower() != "outline":
+            continue
+        url = outline_attribute(outline, "xmlUrl")
+        if not url:
+            continue
+        candidates.append(
+            OpmlFeedCandidate(
+                url=url,
+                title=outline_attribute(outline, "title") or outline_attribute(outline, "text"),
+            )
+        )
+
+    return candidates
+
+
+def outline_attribute(element: ElementTree.Element, name: str) -> str | None:
+    for key, value in element.attrib.items():
+        if key.lower() == name.lower():
+            normalized = value.strip()
+            if normalized:
+                return normalized
+    return None
+
+
+def local_name(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
 
 
 def list_feeds(settings: Settings | None = None) -> list[dict[str, Any]]:
@@ -187,3 +314,9 @@ class InvalidFeedUrlError(ValueError):
     def __init__(self, url: str) -> None:
         super().__init__(f"Invalid feed URL: {url}")
         self.url = url
+
+
+class InvalidOpmlError(ValueError):
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message

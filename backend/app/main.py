@@ -11,8 +11,10 @@ from app.feeds import (
     DuplicateFeedError,
     FeedCreate,
     InvalidFeedUrlError,
+    InvalidOpmlError,
     create_feed,
     delete_feed,
+    import_opml_feeds,
     list_feeds,
 )
 from app.posts import PostStateUpdate, get_post, list_latest_posts, update_post_state
@@ -22,6 +24,10 @@ from app.sync import InvalidSyncCursorError, SyncRequest, latest_sync_run, run_s
 class FeedCreateRequest(BaseModel):
     url: str = Field(min_length=1)
     title: str | None = None
+
+
+class OpmlImportRequest(BaseModel):
+    opml: str = Field(min_length=1, max_length=2_000_000)
 
 
 class SyncRunRequest(BaseModel):
@@ -101,6 +107,23 @@ def create_feed_endpoint(request: FeedCreateRequest) -> dict:
         ) from exc
 
     return {"feed": feed}
+
+
+@app.post("/feeds/import-opml", dependencies=[Depends(require_api_token)])
+def import_opml_endpoint(request: OpmlImportRequest) -> dict:
+    try:
+        return {"import_result": import_opml_feeds(request.opml)}
+    except InvalidOpmlError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": {
+                    "code": "invalid_opml",
+                    "message": exc.message,
+                    "details": {},
+                }
+            },
+        ) from exc
 
 
 @app.delete("/feeds/{feed_id}", dependencies=[Depends(require_api_token)])

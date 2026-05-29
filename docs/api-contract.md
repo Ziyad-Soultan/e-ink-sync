@@ -116,6 +116,74 @@ Errors:
 - `422 invalid_feed_url`
 - `409 duplicate_feed`
 
+### POST /feeds/import-opml
+
+Imports feed subscriptions from an OPML document. The current endpoint accepts OPML
+as a JSON string instead of multipart upload to avoid extra backend dependencies.
+
+Request:
+
+```json
+{
+  "opml": "<?xml version=\"1.0\"?><opml version=\"2.0\">...</opml>"
+}
+```
+
+Response:
+
+```json
+{
+  "import_result": {
+    "created_count": 1,
+    "skipped_count": 1,
+    "invalid_count": 1,
+    "created": [
+      {
+        "id": "feed_01HX...",
+        "url": "https://example.com/feed.xml",
+        "site_url": null,
+        "title": "Example Feed",
+        "description": null,
+        "feed_type": "rss",
+        "last_success_at": null,
+        "last_error_at": null,
+        "last_error_message": null,
+        "consecutive_failure_count": 0,
+        "deleted_at": null,
+        "created_at": "2026-05-29T12:00:00Z",
+        "updated_at": "2026-05-29T12:00:00Z",
+        "unread_count": 0
+      }
+    ],
+    "skipped": [
+      {
+        "url": "https://example.com/already-added.xml",
+        "reason": "duplicate_feed",
+        "feed_id": "feed_01HX..."
+      }
+    ],
+    "invalid": [
+      {
+        "url": "not-a-url",
+        "reason": "invalid_feed_url"
+      }
+    ]
+  }
+}
+```
+
+Implementation notes:
+
+- Only OPML `outline` nodes with `xmlUrl` are imported.
+- Nested folders are supported.
+- `title` is preferred for display title; `text` is used as fallback.
+- Duplicate URLs already in the database are skipped.
+- Duplicate URLs within the same import are skipped.
+
+Errors:
+
+- `422 invalid_opml`
+
 ### DELETE /feeds/{feed_id}
 
 Response:

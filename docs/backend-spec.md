@@ -191,6 +191,12 @@ Request:
 }
 ```
 
+`POST /feeds/import-opml`
+
+Imports feed subscriptions from an OPML document supplied as a JSON string. Only
+`outline` nodes with `xmlUrl` are imported. Duplicate and invalid feed URLs are
+reported without failing the whole import.
+
 `DELETE /feeds/{feed_id}`
 
 Soft-deletes a feed and writes a sync tombstone. Deleted feeds are hidden from normal feed/post queries.
