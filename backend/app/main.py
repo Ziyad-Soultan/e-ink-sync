@@ -16,7 +16,7 @@ from app.feeds import (
     list_feeds,
 )
 from app.posts import PostStateUpdate, get_post, list_latest_posts, update_post_state
-from app.sync import SyncRequest, latest_sync_run, run_sync, sync_changes
+from app.sync import InvalidSyncCursorError, SyncRequest, latest_sync_run, run_sync, sync_changes
 
 
 class FeedCreateRequest(BaseModel):
@@ -175,7 +175,19 @@ def sync_status() -> dict:
 
 @app.get("/sync/changes", dependencies=[Depends(require_api_token)])
 def get_sync_changes(since: str | None = None, limit: int = 200) -> dict:
-    return sync_changes(since=since, limit=limit)
+    try:
+        return sync_changes(since=since, limit=limit)
+    except InvalidSyncCursorError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": {
+                    "code": "invalid_sync_cursor",
+                    "message": "Sync cursor is malformed.",
+                    "details": {"cursor": exc.cursor},
+                }
+            },
+        ) from exc
 
 
 @app.post("/sync", dependencies=[Depends(require_api_token)])

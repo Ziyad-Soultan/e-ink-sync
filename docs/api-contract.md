@@ -312,14 +312,14 @@ Response:
 
 Query parameters:
 
-- `since`: required after first sync; omit for initial sync.
+- `since`: opaque cursor returned by a previous `/sync/changes` response; omit for initial sync.
 - `limit`: optional.
 
 Response:
 
 ```json
 {
-  "cursor": "cursor_20260524_120000_abc",
+  "cursor": "syncv1:opaque_cursor_token",
   "feeds": [
     {
       "id": "feed_01HX...",
@@ -387,10 +387,16 @@ Initial sync may return metadata first and allow the client to fetch article bod
 
 Current implementation:
 
-- `since` is an ISO 8601 cursor string returned by a previous `/sync/changes` response.
+- `since` is an opaque cursor string returned by a previous `/sync/changes` response.
+- Legacy ISO 8601 timestamp cursors are accepted for compatibility with early local builds.
+- Cursors include per-bucket tie-breakers so rows sharing the same timestamp are not skipped.
 - Omit `since` for initial sync.
 - `posts` are metadata summaries; clients fetch full content via `GET /posts/{post_id}`.
 - `deleted` contains tombstones for soft-deleted entities, currently feed tombstones.
+
+Errors:
+
+- `422 invalid_sync_cursor`
 
 ## Auth Profiles
 

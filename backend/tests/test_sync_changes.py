@@ -1,6 +1,9 @@
+from contextlib import closing
+
 from fastapi.testclient import TestClient
 
 from app.config import get_settings
+from app.db import connect
 from app.feeds import FeedCreate, create_feed
 from app.feeds import delete_feed
 from app.main import app
@@ -65,6 +68,17 @@ def test_sync_changes_endpoint_returns_changes(auth_headers: dict[str, str]) -> 
     assert response.json()["posts"][0]["title"] == "First Post"
 
 
+def test_sync_changes_endpoint_rejects_malformed_opaque_cursor(
+    auth_headers: dict[str, str],
+) -> None:
+    client = TestClient(app)
+
+    response = client.get("/sync/changes?since=syncv1:not-valid", headers=auth_headers)
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["error"]["code"] == "invalid_sync_cursor"
+
+
 def test_sync_changes_returns_feed_tombstone_after_delete() -> None:
     post_id = seed_synced_post()
     settings = get_settings()
@@ -88,3 +102,117 @@ def test_sync_changes_returns_feed_tombstone_after_delete() -> None:
     assert list_latest_posts(settings=settings) == []
     client = TestClient(app)
     assert client.get(f"/posts/{post_id}", headers={"Authorization": "Bearer test-token"}).status_code == 404
+
+
+def test_sync_changes_paginates_same_timestamp_feeds_without_skipping() -> None:
+    settings = get_settings()
+    first = create_feed(FeedCreate(url="https://example.com/one.xml"), settings=settings)
+    second = create_feed(FeedCreate(url="https://example.com/two.xml"), settings=settings)
+    feed_ids = sorted([first["id"], second["id"]])
+    timestamp = "2026-05-24T00:00:00.000Z"
+    with closing(connect(settings)) as connection:
+        connection.execute(
+            "UPDATE feeds SET updated_at = ? WHERE id IN (?, ?)",
+            (timestamp, feed_ids[0], feed_ids[1]),
+        )
+        connection.commit()
+
+    first_page = sync_changes(limit=1, settings=settings)
+    second_page = sync_changes(since=first_page["cursor"], limit=1, settings=settings)
+
+    assert first_page["has_more"] is True
+    assert [feed["id"] for feed in first_page["feeds"]] == [feed_ids[0]]
+    assert [feed["id"] for feed in second_page["feeds"]] == [feed_ids[1]]
+
+
+def test_sync_changes_paginates_same_timestamp_posts_without_skipping() -> None:
+    settings = get_settings()
+    feed = create_feed(FeedCreate(url="https://example.com/feed.xml"), settings=settings)
+    post_ids = ["post_a", "post_b"]
+    timestamp = "2026-05-24T00:00:00.000Z"
+    with closing(connect(settings)) as connection:
+        for post_id in post_ids:
+            connection.execute(
+                """
+                INSERT INTO posts (
+                    id,
+                    feed_id,
+                    source_guid,
+                    title,
+                    created_at,
+                    updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (post_id, feed["id"], post_id, post_id, timestamp, timestamp),
+            )
+        connection.commit()
+
+    first_page = sync_changes(limit=1, settings=settings)
+    second_page = sync_changes(since=first_page["cursor"], limit=1, settings=settings)
+
+    assert first_page["has_more"] is True
+    assert [post["id"] for post in first_page["posts"]] == ["post_a"]
+    assert [post["id"] for post in second_page["posts"]] == ["post_b"]
+
+
+def test_sync_changes_paginates_same_timestamp_states_without_skipping() -> None:
+    settings = get_settings()
+    feed = create_feed(FeedCreate(url="https://example.com/feed.xml"), settings=settings)
+    post_ids = ["post_a", "post_b"]
+    timestamp = "2026-05-24T00:00:00.000Z"
+    with closing(connect(settings)) as connection:
+        for post_id in post_ids:
+            connection.execute(
+                """
+                INSERT INTO posts (
+                    id,
+                    feed_id,
+                    source_guid,
+                    title,
+                    created_at,
+                    updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (post_id, feed["id"], post_id, post_id, timestamp, timestamp),
+            )
+            connection.execute(
+                """
+                INSERT INTO post_state (post_id, progress_percent, updated_at)
+                VALUES (?, ?, ?)
+                """,
+                (post_id, 10, timestamp),
+            )
+        connection.commit()
+
+    first_page = sync_changes(limit=1, settings=settings)
+    second_page = sync_changes(since=first_page["cursor"], limit=1, settings=settings)
+
+    assert first_page["has_more"] is True
+    assert [state["post_id"] for state in first_page["states"]] == ["post_a"]
+    assert [state["post_id"] for state in second_page["states"]] == ["post_b"]
+
+
+def test_sync_changes_paginates_same_timestamp_tombstones_without_skipping() -> None:
+    settings = get_settings()
+    first = create_feed(FeedCreate(url="https://example.com/one.xml"), settings=settings)
+    second = create_feed(FeedCreate(url="https://example.com/two.xml"), settings=settings)
+    feed_ids = sorted([first["id"], second["id"]])
+    timestamp = "2026-05-24T00:00:00.000Z"
+
+    delete_feed(feed_ids[0], settings=settings)
+    delete_feed(feed_ids[1], settings=settings)
+    with closing(connect(settings)) as connection:
+        connection.execute(
+            "UPDATE sync_tombstones SET deleted_at = ? WHERE entity_id IN (?, ?)",
+            (timestamp, feed_ids[0], feed_ids[1]),
+        )
+        connection.commit()
+
+    first_page = sync_changes(limit=1, settings=settings)
+    second_page = sync_changes(since=first_page["cursor"], limit=1, settings=settings)
+
+    assert first_page["has_more"] is True
+    assert [item["entity_id"] for item in first_page["deleted"]] == [feed_ids[0]]
+    assert [item["entity_id"] for item in second_page["deleted"]] == [feed_ids[1]]

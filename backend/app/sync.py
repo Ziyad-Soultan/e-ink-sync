@@ -1,3 +1,4 @@
+import base64
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -20,6 +21,8 @@ ARTICLE_EXTRACTOR_VERSION = "article-html-v1"
 SUMMARY_EXTRACTOR_VERSION = "feed-summary-v1"
 CONTENT_SCHEMA_VERSION = 1
 WORDS_PER_MINUTE = 220
+SYNC_CURSOR_PREFIX = "syncv1:"
+SYNC_CURSOR_BUCKETS = ("feeds", "posts", "states", "deleted")
 
 
 class FeedFetcher(Protocol):
@@ -31,6 +34,19 @@ class FeedFetcher(Protocol):
 class SyncRequest:
     feed_ids: list[str] | None = None
     force: bool = False
+
+
+@dataclass(frozen=True)
+class CursorPosition:
+    timestamp: str
+    entity_id: str
+
+
+@dataclass(frozen=True)
+class ChangedBucket:
+    items: list[dict[str, Any]]
+    next_position: CursorPosition | None
+    has_more: bool
 
 
 def run_sync(
@@ -137,27 +153,50 @@ def sync_changes(
     limit: int = 200,
     settings: Settings | None = None,
 ) -> dict[str, Any]:
-    cursor = utc_now()
+    upper_bound = utc_now()
     safe_limit = max(1, min(limit, 500))
+    cursor_positions = decode_sync_cursor(since)
 
     with closing(connect(settings or get_settings())) as connection:
-        feeds = changed_feeds(connection, since, safe_limit)
-        posts = changed_posts(connection, since, safe_limit)
-        states = changed_states(connection, since, safe_limit)
-        deleted = changed_deleted(connection, since, safe_limit)
+        feed_changes = changed_feeds(
+            connection,
+            cursor_positions.get("feeds"),
+            upper_bound,
+            safe_limit,
+        )
+        post_changes = changed_posts(
+            connection,
+            cursor_positions.get("posts"),
+            upper_bound,
+            safe_limit,
+        )
+        state_changes = changed_states(
+            connection,
+            cursor_positions.get("states"),
+            upper_bound,
+            safe_limit,
+        )
+        deleted_changes = changed_deleted(
+            connection,
+            cursor_positions.get("deleted"),
+            upper_bound,
+            safe_limit,
+        )
 
-    has_more = (
-        len(feeds) == safe_limit
-        or len(posts) == safe_limit
-        or len(states) == safe_limit
-        or len(deleted) == safe_limit
-    )
+    buckets = {
+        "feeds": feed_changes,
+        "posts": post_changes,
+        "states": state_changes,
+        "deleted": deleted_changes,
+    }
+    has_more = any(bucket.has_more for bucket in buckets.values())
+    next_positions = next_cursor_positions(buckets, upper_bound)
     return {
-        "cursor": cursor,
-        "feeds": feeds,
-        "posts": posts,
-        "states": states,
-        "deleted": deleted,
+        "cursor": encode_sync_cursor(next_positions),
+        "feeds": feed_changes.items,
+        "posts": post_changes.items,
+        "states": state_changes.items,
+        "deleted": deleted_changes.items,
         "has_more": has_more,
     }
 
@@ -185,7 +224,12 @@ def load_feeds(connection: Any, feed_ids: list[str] | None) -> list[Any]:
     ).fetchall()
 
 
-def changed_feeds(connection: Any, since: str | None, limit: int) -> list[dict[str, Any]]:
+def changed_feeds(
+    connection: Any,
+    cursor: CursorPosition | None,
+    upper_bound: str,
+    limit: int,
+) -> ChangedBucket:
     rows = connection.execute(
         f"""
         SELECT
@@ -217,36 +261,47 @@ def changed_feeds(connection: Any, since: str | None, limit: int) -> list[dict[s
         LEFT JOIN posts ON posts.feed_id = feeds.id
         LEFT JOIN post_state ON post_state.post_id = posts.id
         WHERE feeds.deleted_at IS NULL
-            AND {change_filter("feeds.updated_at", since)}
+            AND {change_filter("feeds.updated_at", "feeds.id", cursor)}
+            AND feeds.updated_at <= ?
         GROUP BY feeds.id
-        ORDER BY feeds.updated_at ASC
+        ORDER BY feeds.updated_at ASC, feeds.id ASC
         LIMIT ?
         """,
-        change_params(since, limit),
+        change_params(cursor, upper_bound, limit + 1),
     ).fetchall()
 
-    return [
-        {
-            "id": row["id"],
-            "url": row["url"],
-            "site_url": row["site_url"],
-            "title": row["title"],
-            "description": row["description"],
-            "feed_type": row["feed_type"],
-            "last_success_at": row["last_success_at"],
-            "last_error_at": row["last_error_at"],
-            "last_error_message": row["last_error_message"],
-            "consecutive_failure_count": row["consecutive_failure_count"],
-            "deleted_at": row["deleted_at"],
-            "created_at": row["created_at"],
-            "updated_at": row["updated_at"],
-            "unread_count": row["unread_count"],
-        }
-        for row in rows
-    ]
+    page_rows = rows[:limit]
+    return ChangedBucket(
+        items=[
+            {
+                "id": row["id"],
+                "url": row["url"],
+                "site_url": row["site_url"],
+                "title": row["title"],
+                "description": row["description"],
+                "feed_type": row["feed_type"],
+                "last_success_at": row["last_success_at"],
+                "last_error_at": row["last_error_at"],
+                "last_error_message": row["last_error_message"],
+                "consecutive_failure_count": row["consecutive_failure_count"],
+                "deleted_at": row["deleted_at"],
+                "created_at": row["created_at"],
+                "updated_at": row["updated_at"],
+                "unread_count": row["unread_count"],
+            }
+            for row in page_rows
+        ],
+        next_position=row_cursor_position(page_rows[-1], "updated_at", "id") if page_rows else None,
+        has_more=len(rows) > limit,
+    )
 
 
-def changed_posts(connection: Any, since: str | None, limit: int) -> list[dict[str, Any]]:
+def changed_posts(
+    connection: Any,
+    cursor: CursorPosition | None,
+    upper_bound: str,
+    limit: int,
+) -> ChangedBucket:
     rows = connection.execute(
         f"""
         SELECT
@@ -272,17 +327,28 @@ def changed_posts(connection: Any, since: str | None, limit: int) -> list[dict[s
         JOIN feeds ON feeds.id = posts.feed_id
         LEFT JOIN post_state ON post_state.post_id = posts.id
         WHERE feeds.deleted_at IS NULL
-            AND {change_filter("posts.updated_at", since)}
-        ORDER BY posts.updated_at ASC
+            AND {change_filter("posts.updated_at", "posts.id", cursor)}
+            AND posts.updated_at <= ?
+        ORDER BY posts.updated_at ASC, posts.id ASC
         LIMIT ?
         """,
-        change_params(since, limit),
+        change_params(cursor, upper_bound, limit + 1),
     ).fetchall()
+    page_rows = rows[:limit]
 
-    return [serialize_post_summary(row) for row in rows]
+    return ChangedBucket(
+        items=[serialize_post_summary(row) for row in page_rows],
+        next_position=row_cursor_position(page_rows[-1], "updated_at", "id") if page_rows else None,
+        has_more=len(rows) > limit,
+    )
 
 
-def changed_states(connection: Any, since: str | None, limit: int) -> list[dict[str, Any]]:
+def changed_states(
+    connection: Any,
+    cursor: CursorPosition | None,
+    upper_bound: str,
+    limit: int,
+) -> ChangedBucket:
     rows = connection.execute(
         f"""
         SELECT
@@ -295,48 +361,143 @@ def changed_states(connection: Any, since: str | None, limit: int) -> list[dict[
             last_read_at,
             updated_at
         FROM post_state
-        WHERE {change_filter("updated_at", since)}
-        ORDER BY updated_at ASC
+        WHERE {change_filter("updated_at", "post_id", cursor)}
+            AND updated_at <= ?
+        ORDER BY updated_at ASC, post_id ASC
         LIMIT ?
         """,
-        change_params(since, limit),
+        change_params(cursor, upper_bound, limit + 1),
     ).fetchall()
+    page_rows = rows[:limit]
 
-    return [serialize_post_state(row) for row in rows]
+    return ChangedBucket(
+        items=[serialize_post_state(row) for row in page_rows],
+        next_position=row_cursor_position(page_rows[-1], "updated_at", "post_id")
+        if page_rows
+        else None,
+        has_more=len(rows) > limit,
+    )
 
 
-def changed_deleted(connection: Any, since: str | None, limit: int) -> list[dict[str, Any]]:
+def changed_deleted(
+    connection: Any,
+    cursor: CursorPosition | None,
+    upper_bound: str,
+    limit: int,
+) -> ChangedBucket:
     rows = connection.execute(
         f"""
-        SELECT entity_type, entity_id, deleted_at
+        SELECT
+            entity_type,
+            entity_id,
+            deleted_at,
+            entity_type || ':' || entity_id AS cursor_id
         FROM sync_tombstones
-        WHERE {change_filter("deleted_at", since)}
-        ORDER BY deleted_at ASC
+        WHERE {change_filter("deleted_at", "entity_type || ':' || entity_id", cursor)}
+            AND deleted_at <= ?
+        ORDER BY deleted_at ASC, cursor_id ASC
         LIMIT ?
         """,
-        change_params(since, limit),
+        change_params(cursor, upper_bound, limit + 1),
     ).fetchall()
+    page_rows = rows[:limit]
 
-    return [
-        {
-            "entity_type": row["entity_type"],
-            "entity_id": row["entity_id"],
-            "deleted_at": row["deleted_at"],
-        }
-        for row in rows
-    ]
+    return ChangedBucket(
+        items=[
+            {
+                "entity_type": row["entity_type"],
+                "entity_id": row["entity_id"],
+                "deleted_at": row["deleted_at"],
+            }
+            for row in page_rows
+        ],
+        next_position=row_cursor_position(page_rows[-1], "deleted_at", "cursor_id")
+        if page_rows
+        else None,
+        has_more=len(rows) > limit,
+    )
 
 
-def change_filter(column: str, since: str | None) -> str:
-    if since is None:
+def change_filter(
+    timestamp_column: str,
+    id_column: str,
+    cursor: CursorPosition | None,
+) -> str:
+    if cursor is None:
         return "1 = 1"
-    return f"{column} > ?"
+    return (
+        f"({timestamp_column} > ? OR "
+        f"({timestamp_column} = ? AND {id_column} > ?))"
+    )
 
 
-def change_params(since: str | None, limit: int) -> tuple[Any, ...]:
-    if since is None:
-        return (limit,)
-    return (since, limit)
+def change_params(
+    cursor: CursorPosition | None,
+    upper_bound: str,
+    limit: int,
+) -> tuple[Any, ...]:
+    if cursor is None:
+        return (upper_bound, limit)
+    return (cursor.timestamp, cursor.timestamp, cursor.entity_id, upper_bound, limit)
+
+
+def row_cursor_position(row: Any, timestamp_column: str, id_column: str) -> CursorPosition:
+    return CursorPosition(timestamp=row[timestamp_column], entity_id=row[id_column])
+
+
+def decode_sync_cursor(value: str | None) -> dict[str, CursorPosition]:
+    if not value:
+        return {}
+    if not value.startswith(SYNC_CURSOR_PREFIX):
+        return {bucket: CursorPosition(timestamp=value, entity_id="") for bucket in SYNC_CURSOR_BUCKETS}
+
+    try:
+        encoded = value.removeprefix(SYNC_CURSOR_PREFIX)
+        padded = encoded + "=" * (-len(encoded) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise InvalidSyncCursorError(value) from exc
+
+    positions: dict[str, CursorPosition] = {}
+    try:
+        for bucket in SYNC_CURSOR_BUCKETS:
+            position = payload.get(bucket)
+            if position:
+                positions[bucket] = CursorPosition(
+                    timestamp=str(position["ts"]),
+                    entity_id=str(position.get("id", "")),
+                )
+    except (AttributeError, KeyError, TypeError) as exc:
+        raise InvalidSyncCursorError(value) from exc
+    return positions
+
+
+def encode_sync_cursor(positions: dict[str, CursorPosition]) -> str:
+    payload = {
+        "v": 1,
+        **{
+            bucket: {"ts": position.timestamp, "id": position.entity_id}
+            for bucket, position in positions.items()
+        },
+    }
+    encoded = base64.urlsafe_b64encode(
+        json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    ).decode("ascii")
+    return f"{SYNC_CURSOR_PREFIX}{encoded.rstrip('=')}"
+
+
+def next_cursor_positions(
+    buckets: dict[str, ChangedBucket],
+    upper_bound: str,
+) -> dict[str, CursorPosition]:
+    next_positions: dict[str, CursorPosition] = {}
+    for bucket in SYNC_CURSOR_BUCKETS:
+        changes = buckets[bucket]
+        if changes.next_position is not None:
+            next_positions[bucket] = changes.next_position
+        else:
+            next_positions[bucket] = CursorPosition(timestamp=upper_bound, entity_id="")
+    return next_positions
 
 
 def sync_feed(
@@ -665,3 +826,9 @@ def parsed_time_to_iso(value: Any) -> str | None:
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+class InvalidSyncCursorError(ValueError):
+    def __init__(self, cursor: str) -> None:
+        super().__init__("Invalid sync cursor.")
+        self.cursor = cursor
