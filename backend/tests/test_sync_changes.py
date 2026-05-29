@@ -79,7 +79,7 @@ def test_sync_changes_endpoint_rejects_malformed_opaque_cursor(
     assert response.json()["detail"]["error"]["code"] == "invalid_sync_cursor"
 
 
-def test_sync_changes_returns_feed_tombstone_after_delete() -> None:
+def test_sync_changes_returns_feed_and_post_tombstones_after_feed_delete() -> None:
     post_id = seed_synced_post()
     settings = get_settings()
     initial_changes = sync_changes(settings=settings)
@@ -97,7 +97,12 @@ def test_sync_changes_returns_feed_tombstone_after_delete() -> None:
             "entity_type": "feed",
             "entity_id": feed_id,
             "deleted_at": delete_result["deleted_at"],
-        }
+        },
+        {
+            "entity_type": "post",
+            "entity_id": post_id,
+            "deleted_at": delete_result["deleted_at"],
+        },
     ]
     assert list_latest_posts(settings=settings) == []
     client = TestClient(app)

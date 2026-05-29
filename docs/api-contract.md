@@ -129,6 +129,7 @@ Response:
 ```
 
 Feeds are soft-deleted. Deleted feeds are hidden from normal feed/post responses and returned through `/sync/changes` tombstones.
+Deleting a feed also emits post tombstones for posts that belonged to that feed so offline clients can purge cached article records explicitly.
 
 Errors:
 
@@ -392,7 +393,8 @@ Current implementation:
 - Cursors include per-bucket tie-breakers so rows sharing the same timestamp are not skipped.
 - Omit `since` for initial sync.
 - `posts` are metadata summaries; clients fetch full content via `GET /posts/{post_id}`.
-- `deleted` contains tombstones for soft-deleted entities, currently feed tombstones.
+- `deleted` contains tombstones for soft-deleted entities. Deleting a feed emits one `feed`
+  tombstone plus `post` tombstones for posts under that feed.
 
 Errors:
 

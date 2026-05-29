@@ -36,15 +36,16 @@ Phase 1A: Backend core.
 - Opaque `/sync/changes` cursors with per-bucket tie-breakers for same-timestamp rows.
 - Feed soft delete endpoint.
 - Feed tombstones in `GET /sync/changes`.
+- Post tombstones in `GET /sync/changes` when deleting a feed.
 - Homelab LXC smoke environment created and verified.
 
 ## In Progress
 
-- Delete coverage beyond feeds.
+- None.
 
 ## Next Planned
 
-- Hardening sync cursor pagination and delete coverage beyond feeds.
+- Choose the next backend ingestion feature: OPML import or manual saved URL endpoint.
 
 ## Spec Drift Log
 
@@ -59,6 +60,7 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-05-26 | Docker | Initial backend Docker image measured 176 MB, above the 150 MB target; removing `uvicorn[standard]` reduced it to 152 MB; installing without bytecode reduced it to 146 MB. | Extra runtime dependencies and bytecode pushed the image over target. | Keep the backend image under 150 MB as dependencies are added. |
 | 2026-05-29 | Extraction | Extractor now strips common page chrome and walks semantic nodes in DOM order instead of grouped selector order. | Parser fixtures exposed out-of-order blocks and boilerplate leaking into body fallback payloads. | Still add readability scoring for pages with weak markup. |
 | 2026-05-29 | Sync | `/sync/changes` now returns opaque `syncv1:` cursors instead of timestamp-only cursors. | Timestamp-only pagination can skip rows when multiple changes share the same millisecond timestamp. | Keep accepting legacy ISO cursors until no local clients depend on them. |
+| 2026-05-29 | Sync Deletes | Deleting a feed now emits post tombstones for posts under that feed. | Offline clients need explicit purge records for cached posts, not only a parent feed tombstone. | Add individual post delete only if the product needs it. |
 
 ## Agent Notes
 

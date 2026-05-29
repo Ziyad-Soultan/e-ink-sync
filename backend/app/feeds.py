@@ -98,6 +98,10 @@ def delete_feed(feed_id: str, settings: Settings | None = None) -> dict[str, str
         if row is None:
             return None
 
+        post_rows = connection.execute(
+            "SELECT id FROM posts WHERE feed_id = ? ORDER BY id ASC",
+            (feed_id,),
+        ).fetchall()
         deleted_at = connection.execute(
             "SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now') AS deleted_at"
         ).fetchone()["deleted_at"]
@@ -119,6 +123,18 @@ def delete_feed(feed_id: str, settings: Settings | None = None) -> dict[str, str
                 deleted_at = excluded.deleted_at
             """,
             (f"tombstone_feed_{feed_id}", "feed", feed_id, deleted_at),
+        )
+        connection.executemany(
+            """
+            INSERT INTO sync_tombstones (id, entity_type, entity_id, deleted_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(entity_type, entity_id) DO UPDATE SET
+                deleted_at = excluded.deleted_at
+            """,
+            [
+                (f"tombstone_post_{post['id']}", "post", post["id"], deleted_at)
+                for post in post_rows
+            ],
         )
         connection.commit()
 
