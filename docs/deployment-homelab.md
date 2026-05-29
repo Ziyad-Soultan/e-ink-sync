@@ -58,6 +58,7 @@ Verified:
 - Post state update endpoint works.
 - Feed deletion emits one feed tombstone plus post tombstones for synced posts under that feed.
 - OPML import endpoint creates valid feeds, skips duplicates, and reports invalid URLs.
+- Saved page endpoint stores selected text under the internal saved-pages feed, and `/sync` ignores that internal feed.
 
 Known environment note:
 
