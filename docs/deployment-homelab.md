@@ -7,10 +7,10 @@ Current smoke-test target:
 - Proxmox host: `192.168.1.74`
 - LXC VMID: `107`
 - LXC hostname: `eink-sync`
-- LXC IP: `192.168.1.97`
+- LXC IP: `192.168.1.80/24`
 - OS: Debian 12 Bookworm
 - Resources: 2 cores, 2 GB RAM, 16 GB disk, 512 MB swap
-- Network: DHCP on `vmbr0`
+- Network: static IP on `vmbr0`, gateway `192.168.1.1`
 - Features: `nesting=1,keyctl=1`
 - Unprivileged: yes
 - On boot: yes
@@ -31,7 +31,7 @@ From the Proxmox host:
 
 ```bash
 pct exec 107 -- bash -lc 'cd /opt/eink-sync && docker-compose up -d backend'
-curl http://192.168.1.97:8080/health
+curl http://192.168.1.80:8080/health
 ```
 
 Expected health response:
@@ -59,8 +59,8 @@ Verified:
 
 Known environment note:
 
-- The Proxmox host can reach `http://192.168.1.97:8080`.
-- The workstation can ping `192.168.1.97` but TCP to the LXC failed during testing. This appears to be LAN/routing/firewall behavior outside the backend container.
+- The Proxmox host can reach `http://192.168.1.80:8080`.
+- The workstation can reach `http://192.168.1.80:8080`.
 
 Known product note:
 
