@@ -44,15 +44,17 @@ Phase 2A: Android reader foundation.
 - Platform-Views-only reader shell with no WebView, no Compose, no cross-platform UI framework, and no reader animations.
 - Static high-contrast reader surface with discrete left/right tap zones.
 - Generic Android refresh-controller abstraction.
+- Android backend URL/token setup screen using platform Views.
+- Android direct SQLite cache schema for feeds, posts, semantic content, page positions, pending states, and sync metadata.
 
 ## In Progress
 
-- Android local cache, backend configuration, sync client, and real semantic article rendering.
+- Android sync client and real semantic article rendering.
 
 ## Next Planned
 
-- Add Android backend configuration and local cache schema.
-- Wire the Android reader to cached semantic article JSON.
+- Wire Android sync client to `GET /sync/changes`, `GET /posts/{post_id}`, and `POST /posts/{post_id}/state`.
+- Replace temporary plain-text seed article rendering with semantic block parsing and cached pagination boundaries.
 - Add Android build validation once JDK, Gradle, and Android SDK are installed locally or in CI.
 
 ## Spec Drift Log
@@ -73,6 +75,9 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-05-29 | Saved Pages | Saved pages use an internal `Saved Pages` feed with `feed_type: saved`; normal sync fetches only `rss` and `substack` feeds. | Avoids a separate source table while preventing the internal saved-page source from being fetched as RSS. | Revisit if saved pages need their own source metadata. |
 | 2026-05-29 | Android | Started with platform Android Views and a custom reader surface instead of Compose. | The reader needs auditable no-animation behavior and a small dependency footprint for low-spec e-ink devices. | Revisit Compose only for non-reader screens after the native reader loop is proven. |
 | 2026-05-29 | Android Validation | Android scaffold was added without local APK build validation. | The current machine has no Java, Gradle, ADB, or Android SDK on PATH. | Install Android toolchain or add CI before claiming Android build success. |
+| 2026-05-31 | Android Cache | Android cache uses direct `SQLiteOpenHelper` instead of Room. | Avoids adding AndroidX dependencies before the APK build/device validation path exists. | Revisit Room if direct SQLite becomes migration-heavy. |
+| 2026-05-31 | Android Secrets | Backend API token is stored in app-private `SharedPreferences` for the scaffold. | Keeps the first setup flow dependency-free. | Move token storage to Android Keystore or encrypted storage before real device use. |
+| 2026-05-31 | Android Content | Cache stores `semantic_json` plus derived `plain_text` for temporary rendering. | The current reader shell cannot parse semantic blocks yet. | Remove or demote `plain_text` once semantic block pagination is implemented. |
 
 ## Agent Notes
 

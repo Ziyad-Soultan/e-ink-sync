@@ -43,6 +43,12 @@ Possible later:
 - Separate extension token.
 - Separate Android token.
 
+Android scaffold:
+
+- Backend URL and API token are currently stored in app-private `SharedPreferences`.
+- This is acceptable only for the dependency-free scaffold.
+- Move Android token storage to Android Keystore or encrypted storage before real device use.
+
 ## Cookie Storage
 
 Substack or other authenticated source cookies are sensitive.
@@ -118,4 +124,3 @@ Extension should:
 - Avoid analytics.
 - Avoid sending page data to third parties.
 - Prefer saving URL to backend over extracting full page content in the browser.
-

@@ -14,11 +14,11 @@ Implemented in this scaffold:
 - Discrete left/right tap zones for previous/next page.
 - A generic refresh-controller abstraction.
 - App/window animation disabling at the activity/theme level.
+- Backend URL/token storage using private `SharedPreferences`.
+- Direct SQLite local cache schema for feeds, posts, semantic article content, page positions, pending state changes, and sync metadata.
 
 Not implemented yet:
 
-- Backend URL/token configuration screen.
-- Local database/cache.
 - API sync client.
 - Real semantic JSON parsing.
 - Persistent reading progress.
@@ -61,3 +61,18 @@ Keep these rules intact:
 - Pure black text on pure white background.
 - Static page turns only.
 - Cache pagination before page turns once real content is wired in.
+
+## Local Cache Shape
+
+The first cache schema is direct Android SQLite rather than Room. This keeps the early APK dependency footprint small while the reader loop is still being proven.
+
+Tables:
+
+- `feeds`
+- `posts`
+- `post_content`
+- `page_positions`
+- `pending_post_states`
+- `sync_meta`
+
+`post_content.semantic_json` stores the backend semantic content envelope. `post_content.plain_text` is a derived fallback used by the temporary scaffold reader until real block parsing and pagination are wired in.
