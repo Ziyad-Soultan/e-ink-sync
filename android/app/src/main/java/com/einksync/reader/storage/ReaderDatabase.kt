@@ -5,6 +5,8 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.einksync.reader.reader.ReaderPage
+import org.json.JSONArray
+import org.json.JSONObject
 import java.time.Instant
 
 class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
@@ -162,7 +164,7 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         }
     }
 
-    fun loadFirstReadablePages(): List<ReaderPage> {
+    fun loadFirstReadablePages(status: String? = null): List<ReaderPage> {
         readableDatabase.rawQuery(
             """
             SELECT posts.title, post_content.plain_text
@@ -177,9 +179,10 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             if (cursor.moveToFirst()) {
                 val title = cursor.getString(0)
                 val text = cursor.getString(1)
-                return text.split(PAGE_BREAK).map { body ->
+                val pages = text.split(PAGE_BREAK).map { body ->
                     ReaderPage(title = title, body = body.trim())
                 }
+                return if (status.isNullOrBlank()) pages else pages + ReaderPage("Sync Status", status)
             }
         }
 
@@ -189,6 +192,173 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                 body = "The offline cache is empty. Sync will populate this once the backend client is wired in.",
             ),
         )
+    }
+
+    fun getSyncCursor(): String? {
+        readableDatabase.rawQuery("SELECT value FROM sync_meta WHERE key = ?", arrayOf(SYNC_CURSOR_KEY)).use { cursor ->
+            if (cursor.moveToFirst()) {
+                return cursor.getString(0)
+            }
+        }
+        return null
+    }
+
+    fun saveSyncCursor(cursor: String) {
+        val now = Instant.now().toString()
+        writableDatabase.insertWithOnConflict(
+            "sync_meta",
+            null,
+            ContentValues().apply {
+                put("key", SYNC_CURSOR_KEY)
+                put("value", cursor)
+                put("updated_at", now)
+            },
+            SQLiteDatabase.CONFLICT_REPLACE,
+        )
+    }
+
+    fun upsertFeeds(feeds: JSONArray?): Int {
+        if (feeds == null) {
+            return 0
+        }
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (index in 0 until feeds.length()) {
+                val feed = feeds.optJSONObject(index) ?: continue
+                db.insertWithOnConflict(
+                    "feeds",
+                    null,
+                    ContentValues().apply {
+                        put("feed_id", feed.optString("id"))
+                        put("title", feed.optString("title", "Untitled Feed"))
+                        put("feed_url", feed.optString("url", ""))
+                        put("site_url", feed.optNullableString("site_url"))
+                        put("feed_type", feed.optString("feed_type", "rss"))
+                        put("updated_at", feed.optStringOrDefault("updated_at", Instant.now().toString()))
+                    },
+                    SQLiteDatabase.CONFLICT_REPLACE,
+                )
+            }
+            db.setTransactionSuccessful()
+            return feeds.length()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun upsertPostSummaries(posts: JSONArray?): Int {
+        if (posts == null) {
+            return 0
+        }
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (index in 0 until posts.length()) {
+                val post = posts.optJSONObject(index) ?: continue
+                val state = post.optJSONObject("state")
+                db.insertWithOnConflict(
+                    "posts",
+                    null,
+                    ContentValues().apply {
+                        put("post_id", post.optString("id"))
+                        put("feed_id", post.optString("feed_id"))
+                        put("title", post.optString("title", "Untitled"))
+                        put("author", post.optNullableString("author"))
+                        put("canonical_url", post.optNullableString("canonical_url"))
+                        put("published_at", post.optNullableString("published_at"))
+                        put("source_updated_at", post.optNullableString("updated_at"))
+                        put("updated_at", post.optStringOrDefault("updated_at", Instant.now().toString()))
+                        put("is_read", state.optBooleanAsInt("is_read"))
+                        put("is_archived", state.optBooleanAsInt("is_archived"))
+                        put("is_favorite", state.optBooleanAsInt("is_favorite"))
+                        put("progress", state?.optDouble("progress_percent", 0.0) ?: 0.0)
+                    },
+                    SQLiteDatabase.CONFLICT_REPLACE,
+                )
+            }
+            db.setTransactionSuccessful()
+            return posts.length()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun upsertPostContent(post: JSONObject, plainText: String) {
+        val now = Instant.now().toString()
+        writableDatabase.insertWithOnConflict(
+            "post_content",
+            null,
+            ContentValues().apply {
+                put("post_id", post.optString("id"))
+                put("schema_version", post.optInt("schema_version", 1))
+                put("word_count", post.optInt("word_count", 0))
+                put("reading_time_minutes", post.optInt("reading_time_minutes", 0))
+                put("semantic_json", post.toString())
+                put("plain_text", plainText)
+                put("updated_at", post.optStringOrDefault("updated_at", now))
+            },
+            SQLiteDatabase.CONFLICT_REPLACE,
+        )
+    }
+
+    fun applyPostStates(states: JSONArray?): Int {
+        if (states == null) {
+            return 0
+        }
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (index in 0 until states.length()) {
+                val state = states.optJSONObject(index) ?: continue
+                val postId = state.optString("post_id")
+                db.execSQL(
+                    """
+                    UPDATE posts
+                    SET
+                        is_read = ?,
+                        is_archived = ?,
+                        is_favorite = ?,
+                        progress = ?,
+                        updated_at = ?
+                    WHERE post_id = ?
+                    """.trimIndent(),
+                    arrayOf(
+                        state.optBooleanAsInt("is_read"),
+                        state.optBooleanAsInt("is_archived"),
+                        state.optBooleanAsInt("is_favorite"),
+                        state.optDouble("progress_percent", 0.0),
+                        state.optStringOrDefault("updated_at", Instant.now().toString()),
+                        postId,
+                    ),
+                )
+            }
+            db.setTransactionSuccessful()
+            return states.length()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun applyTombstones(deleted: JSONArray?): Int {
+        if (deleted == null) {
+            return 0
+        }
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (index in 0 until deleted.length()) {
+                val tombstone = deleted.optJSONObject(index) ?: continue
+                when (tombstone.optString("entity_type")) {
+                    "feed" -> db.delete("feeds", "feed_id = ?", arrayOf(tombstone.optString("entity_id")))
+                    "post" -> db.delete("posts", "post_id = ?", arrayOf(tombstone.optString("entity_id")))
+                }
+            }
+            db.setTransactionSuccessful()
+            return deleted.length()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     private fun hasAnyPosts(): Boolean {
@@ -204,6 +374,7 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         const val SEED_FEED_ID = "local_seed"
         const val SEED_POST_ID = "local_seed_reader"
         const val PAGE_BREAK = "\n---page---\n"
+        const val SYNC_CURSOR_KEY = "sync_cursor"
 
         val SEED_SEMANTIC_JSON = """
             {"schema_version":1,"blocks":[["h1","Local Cache Ready"],["p","The Android app now has a local SQLite cache shape for feeds, posts, semantic article content, reading positions, pending state changes, and sync metadata."],["p","The next job is to replace this seed article with data pulled from the backend sync API."]]}
@@ -219,4 +390,19 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             No WebView. No smooth scrolling. No page animation. Page turns are discrete left and right tap zones, and refresh behavior stays behind a controller abstraction.
         """.trimIndent()
     }
+}
+
+private fun JSONObject?.optBooleanAsInt(key: String): Int {
+    return if (this?.optBoolean(key, false) == true) 1 else 0
+}
+
+private fun JSONObject.optNullableString(key: String): String? {
+    return if (isNull(key)) null else optString(key)
+}
+
+private fun JSONObject.optStringOrDefault(key: String, defaultValue: String): String {
+    if (isNull(key)) {
+        return defaultValue
+    }
+    return optString(key, defaultValue).ifBlank { defaultValue }
 }

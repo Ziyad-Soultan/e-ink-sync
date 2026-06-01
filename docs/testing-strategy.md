@@ -73,6 +73,7 @@ Current state:
 
 - Android project scaffold exists under `android`.
 - Android setup/cache code is source-level only until the Android toolchain is installed.
+- Android sync client code is source-level only until the Android toolchain is installed.
 - Local Android build/tests are not validated yet because Java, Gradle, ADB, and Android SDK are not installed on the current machine PATH.
 
 ## CI/CD Direction

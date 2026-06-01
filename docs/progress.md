@@ -46,15 +46,17 @@ Phase 2A: Android reader foundation.
 - Generic Android refresh-controller abstraction.
 - Android backend URL/token setup screen using platform Views.
 - Android direct SQLite cache schema for feeds, posts, semantic content, page positions, pending states, and sync metadata.
+- Android dependency-free sync client for `/sync`, `/sync/changes`, and `/posts/{post_id}`.
+- Android sync cursor persistence and cache upserts for feed/post/state changes and tombstones.
 
 ## In Progress
 
-- Android sync client and real semantic article rendering.
+- Real semantic article rendering and reading progress persistence.
 
 ## Next Planned
 
-- Wire Android sync client to `GET /sync/changes`, `GET /posts/{post_id}`, and `POST /posts/{post_id}/state`.
 - Replace temporary plain-text seed article rendering with semantic block parsing and cached pagination boundaries.
+- Add reading progress persistence and pending state push to `POST /posts/{post_id}/state`.
 - Add Android build validation once JDK, Gradle, and Android SDK are installed locally or in CI.
 
 ## Spec Drift Log
@@ -78,6 +80,7 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-05-31 | Android Cache | Android cache uses direct `SQLiteOpenHelper` instead of Room. | Avoids adding AndroidX dependencies before the APK build/device validation path exists. | Revisit Room if direct SQLite becomes migration-heavy. |
 | 2026-05-31 | Android Secrets | Backend API token is stored in app-private `SharedPreferences` for the scaffold. | Keeps the first setup flow dependency-free. | Move token storage to Android Keystore or encrypted storage before real device use. |
 | 2026-05-31 | Android Content | Cache stores `semantic_json` plus derived `plain_text` for temporary rendering. | The current reader shell cannot parse semantic blocks yet. | Remove or demote `plain_text` once semantic block pagination is implemented. |
+| 2026-05-31 | Android Sync | Sync runs from a simple background `Thread` instead of WorkManager. | Avoids AndroidX dependencies while local build/device validation is still absent. | Replace with lifecycle-aware scheduling after APK validation. |
 
 ## Agent Notes
 
