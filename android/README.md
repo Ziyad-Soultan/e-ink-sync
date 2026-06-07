@@ -18,11 +18,12 @@ Implemented in this scaffold:
 - Direct SQLite local cache schema for feeds, posts, semantic article content, page positions, pending state changes, and sync metadata.
 - Dependency-free backend sync client using `HttpURLConnection` and Android `org.json`.
 - Background sync from `/sync`, `/sync/changes`, and `/posts/{post_id}` into the local cache.
+- Reading page-position persistence with pending state push to `POST /posts/{post_id}/state`.
+- Non-destructive feed/post cache upserts so metadata refreshes do not delete cached article bodies.
 
 Not implemented yet:
 
 - Real semantic JSON parsing.
-- Persistent reading progress.
 - Device-specific e-ink refresh APIs.
 
 ## Toolchain
@@ -85,6 +86,7 @@ The first sync path is intentionally dependency-free:
 - `POST /sync` triggers backend feed ingestion.
 - `GET /sync/changes` pulls feed, post, state, and tombstone deltas.
 - `GET /posts/{post_id}` fetches full article bodies for changed posts.
+- `POST /posts/{post_id}/state` pushes pending reading progress before pulling new deltas.
 - The latest cursor is stored in `sync_meta`.
 
 This currently runs as a simple background thread from `MainActivity`. Replace it with a lifecycle-aware scheduler or WorkManager after the Android toolchain and first device validation are in place.

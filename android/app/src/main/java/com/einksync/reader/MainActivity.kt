@@ -4,16 +4,20 @@ import android.app.Activity
 import android.os.Bundle
 import com.einksync.reader.config.SettingsStore
 import com.einksync.reader.reader.GenericRefreshController
+import com.einksync.reader.reader.ReaderPage
 import com.einksync.reader.reader.ReaderView
 import com.einksync.reader.storage.ReaderDatabase
 import com.einksync.reader.sync.SyncRepository
 import com.einksync.reader.ui.SetupView
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 class MainActivity : Activity() {
     private lateinit var settingsStore: SettingsStore
     private lateinit var readerDatabase: ReaderDatabase
     private var readerView: ReaderView? = null
     private var syncThread: Thread? = null
+    private val progressExecutor = Executors.newSingleThreadExecutor()
 
     @Volatile
     private var destroyed = false
@@ -36,7 +40,8 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         destroyed = true
         readerView = null
-        if (syncThread?.isAlive != true) {
+        progressExecutor.shutdown()
+        if (syncThread?.isAlive != true && progressExecutor.isTerminated) {
             readerDatabase.close()
         }
         super.onDestroy()
@@ -65,6 +70,9 @@ class MainActivity : Activity() {
         val view = ReaderView(
             context = this,
             refreshController = GenericRefreshController(fullRefreshEveryTurns = 8),
+            onPageChanged = { page ->
+                persistProgressInBackground(page)
+            },
         )
         view.setPages(readerDatabase.loadFirstReadablePages())
         readerView = view
@@ -86,7 +94,9 @@ class MainActivity : Activity() {
                 database = readerDatabase,
             ).syncOnce()
             if (destroyed) {
-                readerDatabase.close()
+                if (progressExecutor.isTerminated) {
+                    readerDatabase.close()
+                }
                 return@Thread
             }
             runOnUiThread {
@@ -95,5 +105,26 @@ class MainActivity : Activity() {
                 }
             }
         }.apply { start() }
+    }
+
+    private fun persistProgressInBackground(page: ReaderPage) {
+        if (destroyed) {
+            return
+        }
+
+        try {
+            progressExecutor.execute {
+                if (destroyed) {
+                    return@execute
+                }
+                readerDatabase.saveReadingProgress(
+                    postId = page.postId,
+                    pageIndex = page.pageIndex,
+                    pageCount = page.pageCount,
+                )
+            }
+        } catch (_: RejectedExecutionException) {
+            // Activity teardown won the race; dropping one progress write is safer than blocking page turns.
+        }
     }
 }

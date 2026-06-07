@@ -1,6 +1,7 @@
 package com.einksync.reader.sync
 
 import com.einksync.reader.config.BackendSettings
+import com.einksync.reader.storage.PendingPostState
 import com.einksync.reader.storage.ReaderDatabase
 import org.json.JSONObject
 
@@ -12,6 +13,7 @@ class SyncRepository(
 
     fun syncOnce(): SyncResult {
         return try {
+            val pushedStates = pushPendingStates()
             client.triggerSync()
             var cursor = database.getSyncCursor()
             var hasMore: Boolean
@@ -53,10 +55,30 @@ class SyncRepository(
                 statesChanged = statesChanged,
                 deletedChanged = deletedChanged,
                 fetchedBodies = fetchedBodies,
+                pushedStates = pushedStates,
             )
         } catch (exc: Exception) {
             SyncResult.Failure(message = exc.message ?: exc.javaClass.simpleName)
         }
+    }
+
+    private fun pushPendingStates(): Int {
+        var pushed = 0
+        for (state in database.loadPendingPostStates()) {
+            client.updatePostState(state.postId, state.toRequestJson())
+            database.clearPendingPostState(state.postId)
+            pushed += 1
+        }
+        return pushed
+    }
+
+    private fun PendingPostState.toRequestJson(): JSONObject {
+        return JSONObject()
+            .put("is_read", isRead)
+            .put("is_archived", isArchived)
+            .put("is_favorite", isFavorite)
+            .put("progress_percent", progressPercent)
+            .put("position_ref", positionRef)
     }
 }
 
@@ -67,6 +89,7 @@ sealed class SyncResult {
         val statesChanged: Int,
         val deletedChanged: Int,
         val fetchedBodies: Int,
+        val pushedStates: Int,
     ) : SyncResult()
 
     data class Failure(
@@ -75,7 +98,7 @@ sealed class SyncResult {
 
     fun toReaderStatus(): String {
         return when (this) {
-            is Success -> "Sync complete: $postsChanged posts, $fetchedBodies bodies."
+            is Success -> "Sync complete: $postsChanged posts, $fetchedBodies bodies, $pushedStates state pushes."
             is Failure -> "Offline or sync failed: $message"
         }
     }

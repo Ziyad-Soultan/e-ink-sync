@@ -32,6 +32,15 @@ class BackendClient(
         return requestJson(method = "GET", path = "/posts/$encodedPostId")
     }
 
+    fun updatePostState(postId: String, state: JSONObject): JSONObject {
+        val encodedPostId = URLEncoder.encode(postId, StandardCharsets.UTF_8.name())
+        return requestJson(
+            method = "POST",
+            path = "/posts/$encodedPostId/state",
+            body = state.toString(),
+        )
+    }
+
     private fun requestJson(method: String, path: String, body: String? = null): JSONObject {
         val connection = (URL("${settings.backendUrl}$path").openConnection() as HttpURLConnection).apply {
             requestMethod = method

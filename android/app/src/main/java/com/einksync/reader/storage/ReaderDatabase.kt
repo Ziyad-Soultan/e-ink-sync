@@ -8,6 +8,22 @@ import com.einksync.reader.reader.ReaderPage
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
+import kotlin.math.roundToInt
+
+data class PendingPostState(
+    val postId: String,
+    val isRead: Boolean,
+    val isArchived: Boolean,
+    val isFavorite: Boolean,
+    val progressPercent: Int,
+    val positionRef: String,
+)
+
+private data class LocalPostFlags(
+    val isRead: Boolean,
+    val isArchived: Boolean,
+    val isFavorite: Boolean,
+)
 
 class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
     override fun onConfigure(db: SQLiteDatabase) {
@@ -80,6 +96,7 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                 is_archived INTEGER NOT NULL,
                 is_favorite INTEGER NOT NULL,
                 progress REAL NOT NULL,
+                position_ref TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )
             """.trimIndent(),
@@ -167,27 +184,52 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
     fun loadFirstReadablePages(status: String? = null): List<ReaderPage> {
         readableDatabase.rawQuery(
             """
-            SELECT posts.title, post_content.plain_text
+            SELECT
+                posts.post_id,
+                posts.title,
+                post_content.plain_text,
+                feeds.feed_type,
+                COALESCE(page_positions.page_index, 0) AS page_index
             FROM posts
+            JOIN feeds ON feeds.feed_id = posts.feed_id
             JOIN post_content ON post_content.post_id = posts.post_id
+            LEFT JOIN page_positions ON page_positions.post_id = posts.post_id
             WHERE posts.is_archived = 0
-            ORDER BY posts.updated_at DESC
+            ORDER BY
+                CASE WHEN feeds.feed_type = 'local' THEN 1 ELSE 0 END,
+                posts.updated_at DESC
             LIMIT 1
             """.trimIndent(),
             null,
         ).use { cursor ->
             if (cursor.moveToFirst()) {
-                val title = cursor.getString(0)
-                val text = cursor.getString(1)
-                val pages = text.split(PAGE_BREAK).map { body ->
-                    ReaderPage(title = title, body = body.trim())
+                val postId = cursor.getString(0)
+                val title = cursor.getString(1)
+                val text = cursor.getString(2)
+                val savedPageIndex = cursor.getInt(4)
+                val pageBodies = text.split(PAGE_BREAK)
+                val resumePageIndex = savedPageIndex.coerceIn(0, pageBodies.lastIndex)
+                val pages = pageBodies.mapIndexed { index, body ->
+                    ReaderPage(
+                        postId = postId,
+                        title = title,
+                        body = body.trim(),
+                        pageIndex = index,
+                        pageCount = pageBodies.size,
+                        isResumePage = index == resumePageIndex,
+                    )
                 }
-                return if (status.isNullOrBlank()) pages else pages + ReaderPage("Sync Status", status)
+                return if (status.isNullOrBlank()) {
+                    pages
+                } else {
+                    pages + ReaderPage(postId = "", title = "Sync Status", body = status)
+                }
             }
         }
 
         return listOf(
             ReaderPage(
+                postId = "",
                 title = "No Cached Articles",
                 body = "The offline cache is empty. Sync will populate this once the backend client is wired in.",
             ),
@@ -226,9 +268,8 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         try {
             for (index in 0 until feeds.length()) {
                 val feed = feeds.optJSONObject(index) ?: continue
-                db.insertWithOnConflict(
+                db.upsertByKey(
                     "feeds",
-                    null,
                     ContentValues().apply {
                         put("feed_id", feed.optString("id"))
                         put("title", feed.optString("title", "Untitled Feed"))
@@ -237,7 +278,8 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                         put("feed_type", feed.optString("feed_type", "rss"))
                         put("updated_at", feed.optStringOrDefault("updated_at", Instant.now().toString()))
                     },
-                    SQLiteDatabase.CONFLICT_REPLACE,
+                    "feed_id",
+                    feed.optString("id"),
                 )
             }
             db.setTransactionSuccessful()
@@ -257,9 +299,8 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             for (index in 0 until posts.length()) {
                 val post = posts.optJSONObject(index) ?: continue
                 val state = post.optJSONObject("state")
-                db.insertWithOnConflict(
+                db.upsertByKey(
                     "posts",
-                    null,
                     ContentValues().apply {
                         put("post_id", post.optString("id"))
                         put("feed_id", post.optString("feed_id"))
@@ -274,7 +315,8 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                         put("is_favorite", state.optBooleanAsInt("is_favorite"))
                         put("progress", state?.optDouble("progress_percent", 0.0) ?: 0.0)
                     },
-                    SQLiteDatabase.CONFLICT_REPLACE,
+                    "post_id",
+                    post.optString("id"),
                 )
             }
             db.setTransactionSuccessful()
@@ -361,6 +403,122 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         }
     }
 
+    fun saveReadingProgress(postId: String, pageIndex: Int, pageCount: Int) {
+        if (postId.isBlank() || postId == SEED_POST_ID || pageCount <= 0) {
+            return
+        }
+
+        val safePageIndex = pageIndex.coerceIn(0, pageCount - 1)
+        val progressPercent = (((safePageIndex + 1).toDouble() / pageCount) * 100)
+            .roundToInt()
+            .coerceIn(0, 100)
+        val db = writableDatabase
+        val flags = loadPostFlags(db, postId)
+        val isRead = flags.isRead || progressPercent >= 100
+        val now = Instant.now().toString()
+        val positionRef = "page:$safePageIndex"
+
+        db.beginTransaction()
+        try {
+            db.insertWithOnConflict(
+                "page_positions",
+                null,
+                ContentValues().apply {
+                    put("post_id", postId)
+                    put("page_index", safePageIndex)
+                    put("page_count", pageCount)
+                    put("updated_at", now)
+                },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+            db.upsertByKey(
+                "pending_post_states",
+                ContentValues().apply {
+                    put("post_id", postId)
+                    put("is_read", if (isRead) 1 else 0)
+                    put("is_archived", if (flags.isArchived) 1 else 0)
+                    put("is_favorite", if (flags.isFavorite) 1 else 0)
+                    put("progress", progressPercent)
+                    put("position_ref", positionRef)
+                    put("updated_at", now)
+                },
+                "post_id",
+                postId,
+            )
+            db.execSQL(
+                """
+                UPDATE posts
+                SET
+                    is_read = CASE WHEN ? = 1 THEN 1 ELSE is_read END,
+                    progress = ?,
+                    updated_at = ?
+                WHERE post_id = ?
+                """.trimIndent(),
+                arrayOf(if (isRead) 1 else 0, progressPercent, now, postId),
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun loadPendingPostStates(): List<PendingPostState> {
+        val states = mutableListOf<PendingPostState>()
+        readableDatabase.rawQuery(
+            """
+            SELECT
+                post_id,
+                is_read,
+                is_archived,
+                is_favorite,
+                progress,
+                position_ref
+            FROM pending_post_states
+            ORDER BY updated_at ASC
+            """.trimIndent(),
+            null,
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                states.add(
+                    PendingPostState(
+                        postId = cursor.getString(0),
+                        isRead = cursor.getInt(1) == 1,
+                        isArchived = cursor.getInt(2) == 1,
+                        isFavorite = cursor.getInt(3) == 1,
+                        progressPercent = cursor.getDouble(4).roundToInt().coerceIn(0, 100),
+                        positionRef = cursor.getString(5),
+                    )
+                )
+            }
+        }
+        return states
+    }
+
+    fun clearPendingPostState(postId: String) {
+        writableDatabase.delete("pending_post_states", "post_id = ?", arrayOf(postId))
+    }
+
+    private fun loadPostFlags(db: SQLiteDatabase, postId: String): LocalPostFlags {
+        db.rawQuery(
+            """
+            SELECT is_read, is_archived, is_favorite
+            FROM posts
+            WHERE post_id = ?
+            """.trimIndent(),
+            arrayOf(postId),
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                return LocalPostFlags(
+                    isRead = cursor.getInt(0) == 1,
+                    isArchived = cursor.getInt(1) == 1,
+                    isFavorite = cursor.getInt(2) == 1,
+                )
+            }
+        }
+
+        return LocalPostFlags(isRead = false, isArchived = false, isFavorite = false)
+    }
+
     private fun hasAnyPosts(): Boolean {
         readableDatabase.rawQuery("SELECT COUNT(1) FROM posts", null).use { cursor ->
             cursor.moveToFirst()
@@ -370,7 +528,7 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
 
     private companion object {
         const val DATABASE_NAME = "eink_sync_reader.db"
-        const val DATABASE_VERSION = 1
+        const val DATABASE_VERSION = 2
         const val SEED_FEED_ID = "local_seed"
         const val SEED_POST_ID = "local_seed_reader"
         const val PAGE_BREAK = "\n---page---\n"
@@ -390,6 +548,16 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             No WebView. No smooth scrolling. No page animation. Page turns are discrete left and right tap zones, and refresh behavior stays behind a controller abstraction.
         """.trimIndent()
     }
+}
+
+private fun SQLiteDatabase.upsertByKey(
+    table: String,
+    values: ContentValues,
+    keyColumn: String,
+    keyValue: String,
+) {
+    insertWithOnConflict(table, null, values, SQLiteDatabase.CONFLICT_IGNORE)
+    update(table, values, "$keyColumn = ?", arrayOf(keyValue))
 }
 
 private fun JSONObject?.optBooleanAsInt(key: String): Int {

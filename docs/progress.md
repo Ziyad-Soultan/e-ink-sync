@@ -48,15 +48,16 @@ Phase 2A: Android reader foundation.
 - Android direct SQLite cache schema for feeds, posts, semantic content, page positions, pending states, and sync metadata.
 - Android dependency-free sync client for `/sync`, `/sync/changes`, and `/posts/{post_id}`.
 - Android sync cursor persistence and cache upserts for feed/post/state changes and tombstones.
+- Android reading progress persistence and pending state push to `POST /posts/{post_id}/state`.
+- Android feed/post metadata upserts no longer use destructive SQLite `REPLACE`.
 
 ## In Progress
 
-- Real semantic article rendering and reading progress persistence.
+- Real semantic article rendering and cached pagination boundaries.
 
 ## Next Planned
 
 - Replace temporary plain-text seed article rendering with semantic block parsing and cached pagination boundaries.
-- Add reading progress persistence and pending state push to `POST /posts/{post_id}/state`.
 - Add Android build validation once JDK, Gradle, and Android SDK are installed locally or in CI.
 
 ## Spec Drift Log
@@ -81,6 +82,9 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-05-31 | Android Secrets | Backend API token is stored in app-private `SharedPreferences` for the scaffold. | Keeps the first setup flow dependency-free. | Move token storage to Android Keystore or encrypted storage before real device use. |
 | 2026-05-31 | Android Content | Cache stores `semantic_json` plus derived `plain_text` for temporary rendering. | The current reader shell cannot parse semantic blocks yet. | Remove or demote `plain_text` once semantic block pagination is implemented. |
 | 2026-05-31 | Android Sync | Sync runs from a simple background `Thread` instead of WorkManager. | Avoids AndroidX dependencies while local build/device validation is still absent. | Replace with lifecycle-aware scheduling after APK validation. |
+| 2026-06-07 | Android Cache | Feed and post metadata upserts now avoid SQLite `CONFLICT_REPLACE`. | `REPLACE` deletes then inserts, which can cascade-delete cached post bodies through foreign keys. | Keep cache mutation reviews focused on SQLite conflict semantics. |
+| 2026-06-07 | Android Cache | Cache database version bumped to 2. | `pending_post_states` now includes `position_ref` for backend state sync. | Add real migrations instead of destructive `onUpgrade` before any user-facing release. |
+| 2026-06-07 | Android Progress | Page progress persistence is scheduled onto a single background queue and pushed on the next sync. | Page-turn code must not block on local database writes or network calls. | Replace the scaffold queue with lifecycle-aware scheduling after APK validation. |
 
 ## Agent Notes
 

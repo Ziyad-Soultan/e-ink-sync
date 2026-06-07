@@ -16,6 +16,7 @@ import kotlin.math.max
 class ReaderView(
     context: Context,
     private val refreshController: GenericRefreshController,
+    private val onPageChanged: (ReaderPage) -> Unit = {},
 ) : View(context) {
     private val marginPx = resources.getDimensionPixelSize(R.dimen.reader_margin)
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -51,7 +52,8 @@ class ReaderView(
 
     fun setPages(nextPages: List<ReaderPage>) {
         pages = nextPages
-        pageIndex = 0
+        val resumeIndex = nextPages.indexOfFirst { it.isResumePage }
+        pageIndex = if (resumeIndex >= 0) resumeIndex else 0
         invalidate()
     }
 
@@ -90,6 +92,8 @@ class ReaderView(
         if (nextIndex != pageIndex) {
             pageIndex = nextIndex
             refreshController.recordPageTurn(this)
+            val currentPage = pages[pageIndex]
+            post { onPageChanged(currentPage) }
         }
 
         lastTurnDurationMs = (SystemClock.elapsedRealtimeNanos() - startedAt) / 1_000_000.0
