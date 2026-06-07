@@ -50,14 +50,16 @@ Phase 2A: Android reader foundation.
 - Android sync cursor persistence and cache upserts for feed/post/state changes and tombstones.
 - Android reading progress persistence and pending state push to `POST /posts/{post_id}/state`.
 - Android feed/post metadata upserts no longer use destructive SQLite `REPLACE`.
+- Android semantic content parser for headings, paragraphs, blockquotes, lists, rules, and preformatted blocks.
+- Android cached static reader-page generation in `reader_pages`.
 
 ## In Progress
 
-- Real semantic article rendering and cached pagination boundaries.
+- Device-measured pagination boundaries for actual e-ink screen/font metrics.
 
 ## Next Planned
 
-- Replace temporary plain-text seed article rendering with semantic block parsing and cached pagination boundaries.
+- Replace heuristic character-budget pages with measured Android text layout pagination.
 - Add Android build validation once JDK, Gradle, and Android SDK are installed locally or in CI.
 
 ## Spec Drift Log
@@ -85,6 +87,8 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-06-07 | Android Cache | Feed and post metadata upserts now avoid SQLite `CONFLICT_REPLACE`. | `REPLACE` deletes then inserts, which can cascade-delete cached post bodies through foreign keys. | Keep cache mutation reviews focused on SQLite conflict semantics. |
 | 2026-06-07 | Android Cache | Cache database version bumped to 2. | `pending_post_states` now includes `position_ref` for backend state sync. | Add real migrations instead of destructive `onUpgrade` before any user-facing release. |
 | 2026-06-07 | Android Progress | Page progress persistence is scheduled onto a single background queue and pushed on the next sync. | Page-turn code must not block on local database writes or network calls. | Replace the scaffold queue with lifecycle-aware scheduling after APK validation. |
+| 2026-06-07 | Android Pagination | Added semantic block parsing and cached reader pages using a character-budget heuristic instead of measured Android text layout pagination. | Keeps the reader scroll-free and semantic-JSON-first while the Android build/device validation path is still unavailable. | Replace heuristic pagination with measured `StaticLayout` boundaries after toolchain/device validation. |
+| 2026-06-07 | Android Cache | Cache database version bumped to 3. | Added `reader_pages` for cached static page bodies tied to content update timestamps. | Add real migrations instead of destructive `onUpgrade` before any user-facing release. |
 
 ## Agent Notes
 

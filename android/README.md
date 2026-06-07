@@ -20,10 +20,12 @@ Implemented in this scaffold:
 - Background sync from `/sync`, `/sync/changes`, and `/posts/{post_id}` into the local cache.
 - Reading page-position persistence with pending state push to `POST /posts/{post_id}/state`.
 - Non-destructive feed/post cache upserts so metadata refreshes do not delete cached article bodies.
+- Semantic block parsing for backend content JSON.
+- Static reader-page generation with a cached `reader_pages` table.
 
 Not implemented yet:
 
-- Real semantic JSON parsing.
+- Device-measured pagination boundaries.
 - Device-specific e-ink refresh APIs.
 
 ## Toolchain
@@ -73,11 +75,14 @@ Tables:
 - `feeds`
 - `posts`
 - `post_content`
+- `reader_pages`
 - `page_positions`
 - `pending_post_states`
 - `sync_meta`
 
-`post_content.semantic_json` stores the backend semantic content envelope. `post_content.plain_text` is a derived fallback used by the temporary scaffold reader until real block parsing and pagination are wired in.
+`post_content.semantic_json` stores the backend semantic content envelope. The reader now parses supported semantic blocks into static pages and caches those pages in `reader_pages` by content update timestamp. `post_content.plain_text` remains as a fallback for malformed or legacy cached content.
+
+The current page builder uses a conservative character budget per page. It is intentionally static and scroll-free, but it is not yet device-measured pagination against actual e-ink font metrics.
 
 ## Sync Path
 

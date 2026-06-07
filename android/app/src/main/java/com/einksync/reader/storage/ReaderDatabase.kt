@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.einksync.reader.reader.ReaderPage
+import com.einksync.reader.reader.SemanticPageBuilder
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -90,6 +91,20 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         )
         db.execSQL(
             """
+            CREATE TABLE reader_pages (
+                post_id TEXT NOT NULL,
+                content_updated_at TEXT NOT NULL,
+                page_index INTEGER NOT NULL,
+                page_count INTEGER NOT NULL,
+                body TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY(post_id, page_index),
+                FOREIGN KEY(post_id) REFERENCES posts(post_id) ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
             CREATE TABLE pending_post_states (
                 post_id TEXT PRIMARY KEY,
                 is_read INTEGER NOT NULL,
@@ -112,11 +127,13 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         )
         db.execSQL("CREATE INDEX idx_posts_feed_id ON posts(feed_id)")
         db.execSQL("CREATE INDEX idx_posts_updated_at ON posts(updated_at)")
+        db.execSQL("CREATE INDEX idx_reader_pages_post_id ON reader_pages(post_id)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         db.execSQL("DROP TABLE IF EXISTS sync_meta")
         db.execSQL("DROP TABLE IF EXISTS pending_post_states")
+        db.execSQL("DROP TABLE IF EXISTS reader_pages")
         db.execSQL("DROP TABLE IF EXISTS page_positions")
         db.execSQL("DROP TABLE IF EXISTS post_content")
         db.execSQL("DROP TABLE IF EXISTS posts")
@@ -187,7 +204,9 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             SELECT
                 posts.post_id,
                 posts.title,
+                post_content.semantic_json,
                 post_content.plain_text,
+                post_content.updated_at AS content_updated_at,
                 feeds.feed_type,
                 COALESCE(page_positions.page_index, 0) AS page_index
             FROM posts
@@ -205,19 +224,30 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             if (cursor.moveToFirst()) {
                 val postId = cursor.getString(0)
                 val title = cursor.getString(1)
-                val text = cursor.getString(2)
-                val savedPageIndex = cursor.getInt(4)
-                val pageBodies = text.split(PAGE_BREAK)
-                val resumePageIndex = savedPageIndex.coerceIn(0, pageBodies.lastIndex)
-                val pages = pageBodies.mapIndexed { index, body ->
-                    ReaderPage(
+                val semanticJson = cursor.getString(2)
+                val plainText = cursor.getString(3)
+                val contentUpdatedAt = cursor.getString(4)
+                val savedPageIndex = cursor.getInt(6)
+                val cachedPages = loadCachedReaderPages(
+                    postId = postId,
+                    title = title,
+                    contentUpdatedAt = contentUpdatedAt,
+                    resumePageIndex = savedPageIndex,
+                )
+                val pages = cachedPages.ifEmpty {
+                    val generatedPages = SemanticPageBuilder.buildPages(
                         postId = postId,
                         title = title,
-                        body = body.trim(),
-                        pageIndex = index,
-                        pageCount = pageBodies.size,
-                        isResumePage = index == resumePageIndex,
+                        semanticJson = semanticJson,
+                        fallbackPlainText = plainText,
+                        resumePageIndex = savedPageIndex,
                     )
+                    cacheReaderPages(
+                        postId = postId,
+                        contentUpdatedAt = contentUpdatedAt,
+                        pages = generatedPages,
+                    )
+                    generatedPages
                 }
                 return if (status.isNullOrBlank()) {
                     pages
@@ -328,11 +358,14 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
 
     fun upsertPostContent(post: JSONObject, plainText: String) {
         val now = Instant.now().toString()
-        writableDatabase.insertWithOnConflict(
+        val postId = post.optString("id")
+        val db = writableDatabase
+        db.delete("reader_pages", "post_id = ?", arrayOf(postId))
+        db.insertWithOnConflict(
             "post_content",
             null,
             ContentValues().apply {
-                put("post_id", post.optString("id"))
+                put("post_id", postId)
                 put("schema_version", post.optInt("schema_version", 1))
                 put("word_count", post.optInt("word_count", 0))
                 put("reading_time_minutes", post.optInt("reading_time_minutes", 0))
@@ -342,6 +375,74 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             },
             SQLiteDatabase.CONFLICT_REPLACE,
         )
+    }
+
+    private fun loadCachedReaderPages(
+        postId: String,
+        title: String,
+        contentUpdatedAt: String,
+        resumePageIndex: Int,
+    ): List<ReaderPage> {
+        val pages = mutableListOf<ReaderPage>()
+        readableDatabase.rawQuery(
+            """
+            SELECT page_index, page_count, body
+            FROM reader_pages
+            WHERE post_id = ? AND content_updated_at = ?
+            ORDER BY page_index ASC
+            """.trimIndent(),
+            arrayOf(postId, contentUpdatedAt),
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val pageIndex = cursor.getInt(0)
+                val pageCount = cursor.getInt(1)
+                if (pageCount <= 0) {
+                    continue
+                }
+                pages.add(
+                    ReaderPage(
+                        postId = postId,
+                        title = title,
+                        body = cursor.getString(2),
+                        pageIndex = pageIndex,
+                        pageCount = pageCount,
+                        isResumePage = pageIndex == resumePageIndex.coerceIn(0, pageCount - 1),
+                    )
+                )
+            }
+        }
+        return pages
+    }
+
+    private fun cacheReaderPages(postId: String, contentUpdatedAt: String, pages: List<ReaderPage>) {
+        if (pages.isEmpty()) {
+            return
+        }
+
+        val now = Instant.now().toString()
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("reader_pages", "post_id = ?", arrayOf(postId))
+            for (page in pages) {
+                db.insertWithOnConflict(
+                    "reader_pages",
+                    null,
+                    ContentValues().apply {
+                        put("post_id", postId)
+                        put("content_updated_at", contentUpdatedAt)
+                        put("page_index", page.pageIndex)
+                        put("page_count", page.pageCount)
+                        put("body", page.body)
+                        put("updated_at", now)
+                    },
+                    SQLiteDatabase.CONFLICT_REPLACE,
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun applyPostStates(states: JSONArray?): Int {
@@ -528,7 +629,7 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
 
     private companion object {
         const val DATABASE_NAME = "eink_sync_reader.db"
-        const val DATABASE_VERSION = 2
+        const val DATABASE_VERSION = 3
         const val SEED_FEED_ID = "local_seed"
         const val SEED_POST_ID = "local_seed_reader"
         const val PAGE_BREAK = "\n---page---\n"
