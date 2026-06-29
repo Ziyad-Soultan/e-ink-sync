@@ -52,6 +52,7 @@ Phase 2A: Android reader foundation.
 - Android feed/post metadata upserts no longer use destructive SQLite `REPLACE`.
 - Android semantic content parser for headings, paragraphs, blockquotes, lists, rules, and preformatted blocks.
 - Android cached static reader-page generation in `reader_pages`.
+- Android `ReaderView` re-paginates cached reader pages against measured `StaticLayout` body height/width after the view has real device dimensions.
 - Android build validation with JDK 17, Android SDK 35, Gradle wrapper, and `:app:assembleDebug`.
 - Android unit test coverage for oversized semantic-block pagination.
 - Headless Android API 35 emulator smoke harness on main-pc for pre-device validation.
@@ -60,11 +61,11 @@ Phase 2A: Android reader foundation.
 
 ## In Progress
 
-- Device-measured pagination boundaries for actual e-ink screen/font metrics.
+- Tighten measured pagination resume/progress mapping so saved measured page positions survive app restart exactly.
 
 ## Next Planned
 
-- Replace heuristic character-budget pagination with device-measured `StaticLayout` pagination once the debug smoke loop is stable.
+- Persist measured page positions with a stable content/layout signature instead of mapping them back onto heuristic cached pages.
 - Install and smoke-test the debug APK on the first physical Android e-ink device once available.
 
 ## Spec Drift Log
@@ -98,6 +99,7 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-06-29 | Android Pagination | Oversized semantic blocks are split into static page chunks under the character budget and covered by a unit test. | A single very long paragraph could previously become one oversized page. | Replace the character-budget heuristic with measured `StaticLayout` pagination after device/toolchain validation. |
 | 2026-06-29 | Android Emulation | Added a headless Android API 35 tablet AVD smoke path on main-pc. | No physical e-ink device is available yet, but APK install/launch/page-turn behavior needs continuous validation. | Real e-ink refresh behavior still requires physical hardware. |
 | 2026-06-29 | Android Debug Smoke | Added debug-only launch extras for backend URL/API token configuration. | Avoids brittle `run-as` SharedPreferences injection during emulator smoke tests. | Keep release builds ignoring debug extras; move to a real debug settings surface only if needed. |
+| 2026-06-29 | Android Pagination | `ReaderView` now re-paginates cached reader pages with `StaticLayout` after it knows the actual view width and body height. | Character-budget cached pages were a safe backend/cache scaffold but not a real device pagination boundary. | Progress resume still needs a stable measured-layout position model across restarts. |
 
 ## Agent Notes
 

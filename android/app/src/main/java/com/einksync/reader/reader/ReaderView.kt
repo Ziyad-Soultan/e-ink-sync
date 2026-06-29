@@ -40,6 +40,7 @@ class ReaderView(
         style = Paint.Style.STROKE
     }
 
+    private var sourcePages: List<ReaderPage> = emptyList()
     private var pages: List<ReaderPage> = emptyList()
     private var pageIndex: Int = 0
     private var lastTurnDurationMs: Double = 0.0
@@ -51,10 +52,16 @@ class ReaderView(
     }
 
     fun setPages(nextPages: List<ReaderPage>) {
-        pages = nextPages
-        val resumeIndex = nextPages.indexOfFirst { it.isResumePage }
-        pageIndex = if (resumeIndex >= 0) resumeIndex else 0
+        sourcePages = nextPages
+        repaginateForCurrentSize()
         invalidate()
+    }
+
+    override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight)
+        if (width != oldWidth || height != oldHeight) {
+            repaginateForCurrentSize()
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -98,6 +105,33 @@ class ReaderView(
 
         lastTurnDurationMs = (SystemClock.elapsedRealtimeNanos() - startedAt) / 1_000_000.0
         return true
+    }
+
+    private fun repaginateForCurrentSize() {
+        if (sourcePages.isEmpty()) {
+            pages = emptyList()
+            pageIndex = 0
+            return
+        }
+
+        pages = if (width > 0 && height > 0) {
+            val contentWidth = max(1, width - marginPx * 2)
+            val titleHeight = buildLayout(sourcePages.first().title, titlePaint, contentWidth).height
+            val bodyHeight = max(
+                1,
+                height - (marginPx * 2) - titleHeight - (marginPx * 2),
+            )
+            MeasuredPagePaginator.paginate(
+                sourcePages = sourcePages,
+                maxBodyHeightPx = bodyHeight,
+                measurer = StaticLayoutMeasuredText(bodyPaint, contentWidth),
+            )
+        } else {
+            sourcePages
+        }
+
+        val resumeIndex = pages.indexOfFirst { it.isResumePage }
+        pageIndex = if (resumeIndex >= 0) resumeIndex else pageIndex.coerceIn(0, pages.lastIndex)
     }
 
     private fun buildLayout(text: String, paint: TextPaint, contentWidth: Int): StaticLayout {

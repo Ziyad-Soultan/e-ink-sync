@@ -24,10 +24,11 @@ Implemented in this scaffold:
 - Static reader-page generation with a cached `reader_pages` table.
 - Android debug APK build validation through the tracked Gradle wrapper.
 - Android unit test coverage for oversized semantic block pagination.
+- Device-measured `StaticLayout` re-pagination in the reader view once real view dimensions are known.
 
 Not implemented yet:
 
-- Device-measured pagination boundaries.
+- Stable measured-page resume semantics across app restarts.
 - Device-specific e-ink refresh APIs.
 
 ## Toolchain
@@ -82,7 +83,7 @@ Tables:
 
 `post_content.semantic_json` stores the backend semantic content envelope. The reader now parses supported semantic blocks into static pages and caches those pages in `reader_pages` by content update timestamp. `post_content.plain_text` remains as a fallback for malformed or legacy cached content.
 
-The current page builder uses a conservative character budget per page. It is intentionally static and scroll-free, and oversized semantic blocks are split so one long paragraph cannot overflow into a single giant page. It is still not yet device-measured pagination against actual e-ink font metrics.
+The cache page builder still uses a conservative character budget so content can be stored before a device surface exists. At render time, `ReaderView` now re-paginates those cached bodies with Android `StaticLayout` using the actual view width and available body height. That keeps page turns static and scroll-free while moving the visible reader boundary away from pure character counts.
 
 ## Sync Path
 
