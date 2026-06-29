@@ -45,6 +45,7 @@ local.properties
 *.aab
 *.ap_
 captures/
+artifacts/
 
 # IDEs and editors
 .idea/
