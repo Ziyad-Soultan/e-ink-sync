@@ -16,8 +16,9 @@ class ArticleListItemTest {
             isFavorite = true,
             hasContent = false,
             updatedAt = "2026-06-29T00:00:00Z",
+            isLocalSeed = false,
         )
 
-        assertEquals("Saved Pages by Astro · ★ · unread · 42% · metadata only", item.summaryLine())
+        assertEquals("Saved Pages / Astro · starred · unread · 42% · metadata only", item.summaryLine())
     }
 }

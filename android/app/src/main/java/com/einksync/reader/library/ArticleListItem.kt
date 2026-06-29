@@ -10,15 +10,16 @@ data class ArticleListItem(
     val isFavorite: Boolean,
     val hasContent: Boolean,
     val updatedAt: String,
+    val isLocalSeed: Boolean = false,
 ) {
     fun summaryLine(): String {
         val flags = buildList {
-            if (isFavorite) add("★")
-            if (isRead) add("read") else add("unread")
+            if (isFavorite) add("starred")
+            add(if (isRead) "read" else "unread")
             add("$progressPercent%")
             if (!hasContent) add("metadata only")
         }.joinToString(" · ")
-        val byline = author?.takeIf { it.isNotBlank() }?.let { " by $it" }.orEmpty()
+        val byline = author?.takeIf { it.isNotBlank() }?.let { " / $it" }.orEmpty()
         return "$feedTitle$byline · $flags"
     }
 }

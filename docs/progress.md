@@ -62,6 +62,9 @@ Phase 2A: Android reader foundation.
 - Android cache upgrades now use explicit migrations instead of dropping reader tables.
 - Reader exposes a debug status page with sync/cache/progress diagnostics.
 - Physical-device smoke script and runbook are available under `android/scripts/install-smoke.sh` and `docs/android-device-smoke.md`.
+- Reader footer/top tap zones provide a quiet return-to-library affordance.
+- Library and reader use a warmer minimal e-ink theme and hide the local seed when real articles exist.
+- Sync Now is guarded against double taps and records a last-sync timestamp.
 - Manual Sync Now, Diagnostics, Settings, and Reset Local Cache controls exist for emulator/first-device testing.
 - Library screen lists cached articles and opens a selected article instead of always entering the first readable post.
 
@@ -112,6 +115,7 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-06-29 | Android Cache | Android cache upgrades now run explicit v1→v6 migrations instead of dropping all reader tables. | Installed clients must preserve cached content and reading progress across schema additions. | Add real instrumentation migration tests if the app adopts Room or a broader Android test harness. |
 | 2026-06-29 | Android Diagnostics | Added a reader-facing debug status page showing sync result, cache counts, cursor presence, current article, and progress. | Debugging only through adb was too painful before physical-device testing. | Replace with a proper diagnostics/settings screen once navigation exists. |
 | 2026-06-29 | Android UX | Added a library-first flow with manual sync, diagnostics, settings edit, and reset-local-cache controls. | The app needs to be operable on physical e-ink hardware without adb babysitting. | Add richer filtering/search only after first device testing. |
+| 2026-06-29 | Android UX | Polished the library and reader with a warmer e-ink theme, cleaner typography, hidden seed article, sync-locking, and quiet reader return zones. | The target taste is minimal and functional without looking like stock Android scaffolding. | Tune margins/typefaces on real e-ink hardware. |
 
 ## Agent Notes
 

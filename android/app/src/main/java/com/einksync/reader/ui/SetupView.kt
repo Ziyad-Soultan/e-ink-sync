@@ -1,7 +1,6 @@
 package com.einksync.reader.ui
 
 import android.content.Context
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
@@ -25,7 +24,7 @@ class SetupView(
 
     init {
         orientation = VERTICAL
-        setBackgroundColor(Color.WHITE)
+        setBackgroundColor(EinkTheme.Paper)
         setPadding(48, 48, 48, 48)
 
         addView(title("E-Ink Sync Setup"))
@@ -38,7 +37,7 @@ class SetupView(
         onCancel?.let { addView(secondaryButton("Back Without Saving", it)) }
         onClear?.let { addView(secondaryButton("Clear Settings", it)) }
         addView(messageView.apply {
-            setTextColor(Color.BLACK)
+            setTextColor(EinkTheme.Ink)
             textSize = 14f
             text = ""
         })
@@ -47,9 +46,9 @@ class SetupView(
     private fun title(value: String): TextView {
         return TextView(context).apply {
             text = value
-            setTextColor(Color.BLACK)
+            setTextColor(EinkTheme.Ink)
             textSize = 28f
-            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            typeface = EinkTheme.DisplayFace
             setPadding(0, 0, 0, 28)
         }
     }
@@ -57,9 +56,9 @@ class SetupView(
     private fun body(value: String): TextView {
         return TextView(context).apply {
             text = value
-            setTextColor(Color.BLACK)
+            setTextColor(EinkTheme.Ink)
             textSize = 18f
-            typeface = Typeface.SERIF
+            typeface = EinkTheme.BodyFace
             setPadding(0, 0, 0, 36)
         }
     }
@@ -67,9 +66,9 @@ class SetupView(
     private fun label(value: String): TextView {
         return TextView(context).apply {
             text = value
-            setTextColor(Color.BLACK)
+            setTextColor(EinkTheme.Ink)
             textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = EinkTheme.UiBoldFace
             setPadding(0, 20, 0, 8)
         }
     }
@@ -78,8 +77,8 @@ class SetupView(
         return view.apply {
             hint = hintValue
             setText(initialValue)
-            setTextColor(Color.BLACK)
-            setHintTextColor(Color.DKGRAY)
+            setTextColor(EinkTheme.Ink)
+            setHintTextColor(EinkTheme.MutedInk)
             textSize = 18f
             setSingleLine(true)
             inputType = if (isPassword) {
@@ -96,9 +95,9 @@ class SetupView(
     private fun saveButton(): TextView {
         return TextView(context).apply {
             text = "Save And Open Reader"
-            setTextColor(Color.BLACK)
+            setTextColor(EinkTheme.Ink)
             textSize = 18f
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = EinkTheme.UiBoldFace
             gravity = Gravity.CENTER
             background = borderedBox(strokeWidth = 3)
             setPadding(18, 18, 18, 18)
@@ -123,9 +122,9 @@ class SetupView(
     private fun secondaryButton(label: String, action: () -> Unit): TextView {
         return TextView(context).apply {
             text = label
-            setTextColor(Color.BLACK)
+            setTextColor(EinkTheme.Ink)
             textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = EinkTheme.UiBoldFace
             gravity = Gravity.CENTER
             background = borderedBox(strokeWidth = 2)
             setPadding(18, 14, 18, 14)
@@ -137,8 +136,8 @@ class SetupView(
     }
     private fun borderedBox(strokeWidth: Int = 2): GradientDrawable {
         return GradientDrawable().apply {
-            setColor(Color.WHITE)
-            setStroke(strokeWidth, Color.BLACK)
+            setColor(EinkTheme.Paper)
+            setStroke(strokeWidth, EinkTheme.Hairline)
         }
     }
 }

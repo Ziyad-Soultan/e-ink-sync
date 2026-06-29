@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Bundle
 import com.einksync.reader.config.DebugSettingsOverride
 import com.einksync.reader.config.SettingsStore
+import com.einksync.reader.library.LibraryState
 import com.einksync.reader.reader.GenericRefreshController
 import com.einksync.reader.reader.ReaderPage
 import com.einksync.reader.reader.ReaderView
@@ -11,6 +12,7 @@ import com.einksync.reader.storage.ReaderDatabase
 import com.einksync.reader.sync.SyncRepository
 import com.einksync.reader.ui.LibraryView
 import com.einksync.reader.ui.SetupView
+import java.time.Instant
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 
@@ -19,6 +21,8 @@ class MainActivity : Activity() {
     private lateinit var readerDatabase: ReaderDatabase
     private var readerView: ReaderView? = null
     private var syncThread: Thread? = null
+    private var isSyncing = false
+    private var lastStatus: String? = null
     private val progressExecutor = Executors.newSingleThreadExecutor()
 
     @Volatile
@@ -92,8 +96,11 @@ class MainActivity : Activity() {
         setContentView(
             LibraryView(
                 context = this,
-                articles = readerDatabase.listArticles(),
-                status = readerDatabase.loadDebugStatus(status).toDisplayText(),
+                state = LibraryState(
+                    allArticles = readerDatabase.listArticles(),
+                    isSyncing = isSyncing,
+                    status = readerDatabase.loadDebugStatus(status ?: lastStatus).toDisplayText(),
+                ),
                 onOpenArticle = { postId -> showReader(postId) },
                 onSyncNow = { syncInBackground() },
                 onDiagnostics = { showDiagnostics(status) },
@@ -115,6 +122,7 @@ class MainActivity : Activity() {
             onPageChanged = { page ->
                 persistProgressInBackground(page)
             },
+            onExitRequested = { showLibrary() },
         )
         view.setPages(readerDatabase.loadArticlePages(postId = postId))
         readerView = view
@@ -152,16 +160,19 @@ class MainActivity : Activity() {
 
     private fun syncInBackground() {
         val settings = settingsStore.load()
-        if (!settings.isConfigured) {
+        if (!settings.isConfigured || isSyncing) {
             return
         }
 
+        isSyncing = true
+        showLibrary("Syncing…")
         syncThread = Thread {
             val result = SyncRepository(
                 settings = settings,
                 database = readerDatabase,
             ).syncOnce()
             if (destroyed) {
+                isSyncing = false
                 if (progressExecutor.isTerminated) {
                     readerDatabase.close()
                 }
@@ -169,8 +180,11 @@ class MainActivity : Activity() {
             }
             runOnUiThread {
                 if (!destroyed) {
+                    val stampedStatus = "${result.toReaderStatus()}\nLast sync: ${Instant.now()}"
+                    lastStatus = stampedStatus
+                    isSyncing = false
                     readerDatabase.loadFirstReadablePages()
-                    showLibrary(result.toReaderStatus())
+                    showLibrary(stampedStatus)
                 }
             }
         }.apply { start() }

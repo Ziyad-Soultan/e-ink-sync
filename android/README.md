@@ -108,3 +108,7 @@ After sync, the reader appends a status page containing DB version, sync result,
 Configured launches now open a Library screen instead of immediately opening the first post. The Library lists cached articles, offers Sync Now, Diagnostics, Settings, and Reset Local Cache, and opens a selected article in the same static reader surface. Android back returns from reader/diagnostics to Library.
 
 Physical-device smoke instructions live in `../docs/android-device-smoke.md`; the repeatable helper is `scripts/install-smoke.sh`.
+
+## UI direction
+
+The UI deliberately uses plain Android Views with a warm paper palette, serif reading typography, sparse borders, and no animation. That keeps the app e-ink-safe while avoiding the stock Android settings-screen corpse aesthetic. Real device testing should tune type size, margins, contrast, and refresh cadence.

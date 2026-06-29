@@ -331,6 +331,7 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                         isFavorite = cursor.getInt(6) == 1,
                         hasContent = cursor.getInt(7) == 1,
                         updatedAt = cursor.getString(8),
+                        isLocalSeed = cursor.getString(9) == "local",
                     )
                 )
             }

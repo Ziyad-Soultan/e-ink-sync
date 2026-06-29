@@ -1,4 +1,4 @@
 <resources>
-    <color name="eink_black">#000000</color>
-    <color name="eink_white">#FFFFFF</color>
+    <color name="eink_black">#141412</color>
+    <color name="eink_white">#F8F7F1</color>
 </resources>

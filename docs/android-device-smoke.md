@@ -36,3 +36,15 @@ On device:
 - Page turns are static and progress persists into `page_positions` / `pending_post_states`.
 - Settings are editable without reinstalling the app.
 - Reset Local Cache preserves settings and repopulates the local seed.
+
+
+## Evidence collected
+
+The helper writes:
+
+- `eink-smoke.png` — final device screenshot
+- `eink_sync_reader.db` — app-local SQLite DB, when `run-as` is allowed
+- `logcat-tail.txt` — last 1200 logcat lines
+- `db-health.txt` — table counts and article progress when local `sqlite3` exists
+
+If the script fails before launch, it now checks for `adb`, a built APK, required environment variables, and ambiguous/missing devices before doing anything cute.

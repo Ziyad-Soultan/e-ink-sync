@@ -2,7 +2,6 @@ package com.einksync.reader.reader
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.os.SystemClock
 import android.text.Layout
@@ -11,31 +10,33 @@ import android.text.TextPaint
 import android.view.MotionEvent
 import android.view.View
 import com.einksync.reader.R
+import com.einksync.reader.ui.EinkTheme
 import kotlin.math.max
 
 class ReaderView(
     context: Context,
     private val refreshController: GenericRefreshController,
     private val onPageChanged: (ReaderPage) -> Unit = {},
+    private val onExitRequested: () -> Unit = {},
 ) : View(context) {
     private val marginPx = resources.getDimensionPixelSize(R.dimen.reader_margin)
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.BLACK
+        color = EinkTheme.Ink
         textSize = resources.getDimension(R.dimen.reader_text_size) * 1.25f
-        typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD)
+        typeface = EinkTheme.DisplayFace
     }
     private val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.BLACK
+        color = EinkTheme.Ink
         textSize = resources.getDimension(R.dimen.reader_text_size)
-        typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.NORMAL)
+        typeface = EinkTheme.BodyFace
     }
     private val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.BLACK
+        color = EinkTheme.Ink
         textSize = resources.getDimension(R.dimen.reader_footer_text_size)
-        typeface = android.graphics.Typeface.MONOSPACE
+        typeface = EinkTheme.MonoFace
     }
     private val borderPaint = Paint().apply {
-        color = Color.BLACK
+        color = EinkTheme.Ink
         strokeWidth = 2f
         style = Paint.Style.STROKE
     }
@@ -46,7 +47,7 @@ class ReaderView(
     private var lastTurnDurationMs: Double = 0.0
 
     init {
-        setBackgroundColor(Color.WHITE)
+        setBackgroundColor(EinkTheme.Paper)
         isClickable = true
         isFocusable = true
     }
@@ -66,7 +67,7 @@ class ReaderView(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        canvas.drawColor(Color.WHITE)
+        canvas.drawColor(EinkTheme.Paper)
         canvas.drawRect(0f, 0f, width.toFloat() - 1f, height.toFloat() - 1f, borderPaint)
 
         val page = pages.getOrNull(pageIndex) ?: return
@@ -80,12 +81,17 @@ class ReaderView(
         buildLayout(page.body, bodyPaint, contentWidth).draw(canvas)
         canvas.restore()
 
-        val footer = "${pageIndex + 1}/${pages.size}  ${"%.2f".format(lastTurnDurationMs)}ms"
+        val footer = "‹ Library        ${pageIndex + 1}/${pages.size}        ${"%.1f".format(lastTurnDurationMs)}ms"
         canvas.drawText(footer, marginPx.toFloat(), height - marginPx * 0.75f, footerPaint)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.action != MotionEvent.ACTION_UP || pages.isEmpty()) {
+            return true
+        }
+
+        if (event.y > height - marginPx * 2.2f || event.y < marginPx * 1.8f) {
+            onExitRequested()
             return true
         }
 
