@@ -32,6 +32,10 @@ class BackendClient(
         return requestJson(method = "GET", path = "/posts/$encodedPostId")
     }
 
+    fun requestSavePage(body: JSONObject): JSONObject {
+        return requestJson(method = "POST", path = "/saved-pages", body = body.toString())
+    }
+
     fun updatePostState(postId: String, state: JSONObject): JSONObject {
         val encodedPostId = URLEncoder.encode(postId, StandardCharsets.UTF_8.name())
         return requestJson(

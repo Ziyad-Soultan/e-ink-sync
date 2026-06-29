@@ -1,6 +1,8 @@
 package com.einksync.reader
 
 import android.app.Activity
+import android.widget.Toast
+import android.content.Intent
 import android.os.Bundle
 import com.einksync.reader.config.DebugSettingsOverride
 import com.einksync.reader.config.ReaderSettingsStore
@@ -10,6 +12,8 @@ import com.einksync.reader.reader.GenericRefreshController
 import com.einksync.reader.reader.ReaderPage
 import com.einksync.reader.reader.ReaderView
 import com.einksync.reader.storage.ReaderDatabase
+import com.einksync.reader.sync.SaveUrlTask
+import com.einksync.reader.sync.SyncScheduler
 import com.einksync.reader.sync.SyncRepository
 import com.einksync.reader.ui.LibraryView
 import com.einksync.reader.ui.SetupView
@@ -20,6 +24,7 @@ import java.util.concurrent.RejectedExecutionException
 class MainActivity : Activity() {
     private lateinit var settingsStore: SettingsStore
     private lateinit var readerSettingsStore: ReaderSettingsStore
+    private lateinit var syncScheduler: SyncScheduler
     private lateinit var readerDatabase: ReaderDatabase
     private var readerView: ReaderView? = null
     private var syncThread: Thread? = null
@@ -36,15 +41,51 @@ class MainActivity : Activity() {
 
         settingsStore = SettingsStore(this)
         readerSettingsStore = ReaderSettingsStore(this)
+        syncScheduler = SyncScheduler(this)
         applyDebugSettingsOverride()
         readerDatabase = ReaderDatabase(applicationContext)
         readerDatabase.ensureSeedArticle()
 
         if (settingsStore.load().isConfigured) {
+            handleShareIntent()
             showLibrary()
         } else {
             showSetup(allowBack = false)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShareIntent()
+    }
+
+    private fun handleShareIntent() {
+        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
+        val url = extractUrl(sharedText)
+        if (url.isNullOrBlank()) return
+        intent.removeExtra(Intent.EXTRA_TEXT)
+
+        Toast.makeText(this, "Saving: $url", Toast.LENGTH_SHORT).show()
+        Thread {
+            val task = SaveUrlTask(this)
+            val result = task.saveUrl(url)
+            task.close()
+            runOnUiThread {
+                if (!destroyed) {
+                    val msg = when (result) {
+                        is com.einksync.reader.sync.SaveUrlResult.Success -> "Saved: ${result.title}"
+                        is com.einksync.reader.sync.SaveUrlResult.Failure -> "Save failed: ${result.message}"
+                    }
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun extractUrl(text: String): String? {
+        val urlRegex = Regex("https?://[^\\s]+")
+        return urlRegex.find(text)?.value
     }
 
     override fun onDestroy() {
@@ -97,13 +138,14 @@ class MainActivity : Activity() {
 
     private fun showLibrary(status: String? = null) {
         readerView = null
+        val displayStatus = status ?: syncScheduler.lastSyncLabel()
         setContentView(
             LibraryView(
                 context = this,
                 state = LibraryState(
                     allArticles = readerDatabase.listArticles(),
                     isSyncing = isSyncing,
-                    status = readerDatabase.loadDebugStatus(status ?: lastStatus).toDisplayText(),
+                    status = readerDatabase.loadDebugStatus(displayStatus).toDisplayText(),
                 ),
                 onOpenArticle = { postId -> showReader(postId) },
                 onSyncNow = { syncInBackground() },
@@ -117,6 +159,9 @@ class MainActivity : Activity() {
             ),
         )
         overridePendingTransition(0, 0)
+        if (!isSyncing && syncScheduler.shouldAutoSync() && settingsStore.load().isConfigured) {
+            syncInBackground()
+        }
     }
 
     private fun showReader(postId: String) {
@@ -189,6 +234,7 @@ class MainActivity : Activity() {
                     val stampedStatus = "${result.toReaderStatus()}\nLast sync: ${Instant.now()}"
                     lastStatus = stampedStatus
                     isSyncing = false
+                    syncScheduler.recordSyncTime()
                     readerDatabase.loadFirstReadablePages()
                     showLibrary(stampedStatus)
                 }
