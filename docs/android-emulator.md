@@ -83,8 +83,21 @@ adb -s emulator-5554 shell screencap -p /sdcard/eink-sync-reader.png
 adb -s emulator-5554 pull /sdcard/eink-sync-reader.png ../artifacts/emulator/eink-sync-reader.png
 ```
 
+## Debug backend settings override
+
+Debug builds accept launch extras so emulator smoke runs do not need `run-as` shared-preferences surgery:
+
+```bash
+adb -s emulator-5554 shell am start -W \
+  -n com.einksync.reader/.MainActivity \
+  -e eink_debug_backend_url http://192.168.1.80:8080 \
+  -e eink_debug_api_token "$EINK_SYNC_API_TOKEN"
+```
+
+The override is gated by `BuildConfig.DEBUG` and ignored for non-debug builds.
+
 ## Current known result
 
-The emulator launches the setup screen, accepts app-private backend settings, opens the native reader, and renders the local seed article as static high-contrast pages. A right-side tap advances to the sync-status page.
+The emulator launches the setup screen, accepts debug launch settings, opens the native reader, and renders synced backend content as static high-contrast pages. A right-side tap advances pages without scrolling.
 
-Live backend sync currently reaches the backend path but returns `401 Unauthorized` with the local repo `.env` token; use the deployed LXC token or replace the smoke backend token before claiming end-to-end sync from Android.
+Live backend sync has been validated against the homelab LXC backend when using the deployed token from CT `107`.

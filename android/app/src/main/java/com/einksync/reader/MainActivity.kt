@@ -2,6 +2,7 @@ package com.einksync.reader
 
 import android.app.Activity
 import android.os.Bundle
+import com.einksync.reader.config.DebugSettingsOverride
 import com.einksync.reader.config.SettingsStore
 import com.einksync.reader.reader.GenericRefreshController
 import com.einksync.reader.reader.ReaderPage
@@ -27,6 +28,7 @@ class MainActivity : Activity() {
         window.setWindowAnimations(0)
 
         settingsStore = SettingsStore(this)
+        applyDebugSettingsOverride()
         readerDatabase = ReaderDatabase(applicationContext)
         readerDatabase.ensureSeedArticle()
 
@@ -50,6 +52,18 @@ class MainActivity : Activity() {
     override fun finish() {
         super.finish()
         overridePendingTransition(0, 0)
+    }
+
+    private fun applyDebugSettingsOverride() {
+        val override = DebugSettingsOverride.fromExtras(
+            isDebugBuild = BuildConfig.DEBUG,
+            extras = mapOf(
+                DebugSettingsOverride.EXTRA_BACKEND_URL to intent.getStringExtra(DebugSettingsOverride.EXTRA_BACKEND_URL),
+                DebugSettingsOverride.EXTRA_API_TOKEN to intent.getStringExtra(DebugSettingsOverride.EXTRA_API_TOKEN),
+            ),
+        ) ?: return
+
+        settingsStore.save(override)
     }
 
     private fun showSetup() {

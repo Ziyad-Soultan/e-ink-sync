@@ -55,7 +55,8 @@ Phase 2A: Android reader foundation.
 - Android build validation with JDK 17, Android SDK 35, Gradle wrapper, and `:app:assembleDebug`.
 - Android unit test coverage for oversized semantic-block pagination.
 - Headless Android API 35 emulator smoke harness on main-pc for pre-device validation.
-- Emulator install/launch smoke showing setup screen, native reader screen, and tap-based page turn against the local seed article.
+- Emulator install/launch smoke showing setup screen, native reader screen, and tap-based page turn against synced backend content.
+- Debug-only Android launch extras for backend URL/API token smoke configuration.
 
 ## In Progress
 
@@ -63,8 +64,7 @@ Phase 2A: Android reader foundation.
 
 ## Next Planned
 
-- Replace heuristic character-budget pages with measured Android text layout pagination.
-- Replace emulator-only backend token/config injection with a clean debug smoke command or test harness.
+- Replace heuristic character-budget pagination with device-measured `StaticLayout` pagination once the debug smoke loop is stable.
 - Install and smoke-test the debug APK on the first physical Android e-ink device once available.
 
 ## Spec Drift Log
@@ -97,6 +97,7 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-06-29 | Android Validation | Added a tracked Gradle wrapper and validated `:app:assembleDebug` on main-pc with JDK 17 and Android SDK 35. | Android source is no longer build-validation-only-by-inspection. | Still needs install/run validation on a real Android e-ink device. |
 | 2026-06-29 | Android Pagination | Oversized semantic blocks are split into static page chunks under the character budget and covered by a unit test. | A single very long paragraph could previously become one oversized page. | Replace the character-budget heuristic with measured `StaticLayout` pagination after device/toolchain validation. |
 | 2026-06-29 | Android Emulation | Added a headless Android API 35 tablet AVD smoke path on main-pc. | No physical e-ink device is available yet, but APK install/launch/page-turn behavior needs continuous validation. | Real e-ink refresh behavior still requires physical hardware. |
+| 2026-06-29 | Android Debug Smoke | Added debug-only launch extras for backend URL/API token configuration. | Avoids brittle `run-as` SharedPreferences injection during emulator smoke tests. | Keep release builds ignoring debug extras; move to a real debug settings surface only if needed. |
 
 ## Agent Notes
 

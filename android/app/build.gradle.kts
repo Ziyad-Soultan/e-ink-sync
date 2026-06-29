@@ -7,6 +7,10 @@ android {
     namespace = "com.einksync.reader"
     compileSdk = 35
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "com.einksync.reader"
         minSdk = 26
