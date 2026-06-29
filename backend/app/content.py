@@ -93,10 +93,7 @@ def extract_semantic_blocks(html: str | bytes) -> list[list[Any]]:
         return []
 
     blocks: list[list[Any]] = []
-    # NOTE: selectolax `node.traverse()` is document-wide, not subtree-bounded,
-    # so we use the subtree-bounded `css()` query to guarantee that only nodes
-    # inside the chosen content root contribute to the payload.
-    for node in root.css(SEMANTIC_SELECTOR):
+    for node in root.traverse():
         tag = node.tag
         if tag in {"h1", "h2", "h3", "p", "blockquote", "pre"} and has_ancestor_tag(
             node,
