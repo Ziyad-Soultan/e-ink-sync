@@ -3,6 +3,7 @@ package com.einksync.reader
 import android.app.Activity
 import android.os.Bundle
 import com.einksync.reader.config.DebugSettingsOverride
+import com.einksync.reader.config.ReaderSettingsStore
 import com.einksync.reader.config.SettingsStore
 import com.einksync.reader.library.LibraryState
 import com.einksync.reader.reader.GenericRefreshController
@@ -18,6 +19,7 @@ import java.util.concurrent.RejectedExecutionException
 
 class MainActivity : Activity() {
     private lateinit var settingsStore: SettingsStore
+    private lateinit var readerSettingsStore: ReaderSettingsStore
     private lateinit var readerDatabase: ReaderDatabase
     private var readerView: ReaderView? = null
     private var syncThread: Thread? = null
@@ -33,6 +35,7 @@ class MainActivity : Activity() {
         window.setWindowAnimations(0)
 
         settingsStore = SettingsStore(this)
+        readerSettingsStore = ReaderSettingsStore(this)
         applyDebugSettingsOverride()
         readerDatabase = ReaderDatabase(applicationContext)
         readerDatabase.ensureSeedArticle()
@@ -86,6 +89,7 @@ class MainActivity : Activity() {
                     settingsStore.clear()
                     showSetup(allowBack = false)
                 }) else null,
+                readerSettingsStore = readerSettingsStore,
             ),
         )
         overridePendingTransition(0, 0)
@@ -123,6 +127,7 @@ class MainActivity : Activity() {
                 persistProgressInBackground(page)
             },
             onExitRequested = { showLibrary() },
+            settings = readerSettingsStore.load(),
         )
         view.setPages(readerDatabase.loadArticlePages(postId = postId))
         readerView = view
@@ -135,6 +140,7 @@ class MainActivity : Activity() {
         val view = ReaderView(
             context = this,
             refreshController = GenericRefreshController(fullRefreshEveryTurns = 8),
+            settings = readerSettingsStore.load(),
         )
         view.setPages(
             listOf(

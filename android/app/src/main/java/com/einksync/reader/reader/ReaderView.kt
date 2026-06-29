@@ -10,6 +10,7 @@ import android.text.TextPaint
 import android.view.MotionEvent
 import android.view.View
 import com.einksync.reader.R
+import com.einksync.reader.config.ReaderSettings
 import com.einksync.reader.ui.EinkTheme
 import kotlin.math.max
 
@@ -18,16 +19,17 @@ class ReaderView(
     private val refreshController: GenericRefreshController,
     private val onPageChanged: (ReaderPage) -> Unit = {},
     private val onExitRequested: () -> Unit = {},
+    private val settings: ReaderSettings = ReaderSettings(),
 ) : View(context) {
-    private val marginPx = resources.getDimensionPixelSize(R.dimen.reader_margin)
+    private val marginPx = (settings.marginDp() * resources.displayMetrics.density).toInt().coerceAtLeast(12)
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = EinkTheme.Ink
-        textSize = resources.getDimension(R.dimen.reader_text_size) * 1.25f
+        textSize = settings.textSizeSp(20f) * 1.25f
         typeface = EinkTheme.DisplayFace
     }
     private val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = EinkTheme.Ink
-        textSize = resources.getDimension(R.dimen.reader_text_size)
+        textSize = settings.textSizeSp(20f)
         typeface = EinkTheme.BodyFace
     }
     private val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -149,7 +151,7 @@ class ReaderView(
         return StaticLayout.Builder
             .obtain(text, 0, text.length, paint, contentWidth)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(0f, 1.0f)
+            .setLineSpacing(0f, settings.lineSpacingMultiplier)
             .setIncludePad(false)
             .build()
     }
