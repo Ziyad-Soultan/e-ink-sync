@@ -59,6 +59,7 @@ Phase 2A: Android reader foundation.
 - Emulator install/launch smoke showing setup screen, native reader screen, and tap-based page turn against synced backend content.
 - Debug-only Android launch extras for backend URL/API token smoke configuration.
 - Backend deterministic long emulator pagination fixture for measured page/progress smoke tests.
+- Android cache upgrades now use explicit migrations instead of dropping reader tables.
 
 ## In Progress
 
@@ -66,7 +67,6 @@ Phase 2A: Android reader foundation.
 
 ## Next Planned
 
-- Add real schema migrations instead of destructive Android cache upgrades before any user-facing release.
 - Install and smoke-test the debug APK on the first physical Android e-ink device once available.
 
 ## Spec Drift Log
@@ -105,6 +105,7 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-06-29 | Android Emulation | Added a deterministic long backend saved-page fixture for emulator pagination smoke tests. | The previous live smoke article was too short to force page turns or prove measured progress persistence end-to-end. | Next: move from page-index resume to text/semantic-block anchors. |
 | 2026-06-29 | Android Progress | Saved Android page positions now include text offsets and use `text:<offset>` position refs. | Text offsets survive layout/font changes better than page indexes. | Add semantic block IDs if content-edit drift becomes a real problem. |
 | 2026-06-29 | Android Progress | Saved Android page positions now include semantic block anchors plus intra-block offsets. | Stable block hashes let resume survive inserted content before the saved location better than absolute text offsets alone. | Replace hash-derived anchors with backend-provided block IDs if/when the semantic schema grows them. |
+| 2026-06-29 | Android Cache | Android cache upgrades now run explicit v1→v6 migrations instead of dropping all reader tables. | Installed clients must preserve cached content and reading progress across schema additions. | Add real instrumentation migration tests if the app adopts Room or a broader Android test harness. |
 
 ## Agent Notes
 

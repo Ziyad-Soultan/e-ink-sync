@@ -81,6 +81,8 @@ Tables:
 - `pending_post_states`
 - `sync_meta`
 
+Upgrade path: `ReaderDatabaseMigrations` applies explicit v1→v6 schema changes without dropping cache/progress tables; destructive upgrades are no longer acceptable for installed clients.
+
 `post_content.semantic_json` stores the backend semantic content envelope. The reader now parses supported semantic blocks into static pages and caches those pages in `reader_pages` by content update timestamp. `post_content.plain_text` remains as a fallback for malformed or legacy cached content.
 
 The cache page builder still uses a conservative character budget so content can be stored before a device surface exists. At render time, `ReaderView` now re-paginates those cached bodies with Android `StaticLayout` using the actual view width and available body height. That keeps page turns static and scroll-free while moving the visible reader boundary away from pure character counts. Saved positions include a semantic block anchor, intra-block offset, absolute text offset, and measured layout signature, so layout/font changes and inserted content before the saved location can resume near the same article text instead of pretending cached heuristic page indexes and measured visible page indexes are the same thing.

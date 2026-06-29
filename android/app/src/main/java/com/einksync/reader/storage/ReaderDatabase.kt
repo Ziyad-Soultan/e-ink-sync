@@ -135,14 +135,7 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS sync_meta")
-        db.execSQL("DROP TABLE IF EXISTS pending_post_states")
-        db.execSQL("DROP TABLE IF EXISTS reader_pages")
-        db.execSQL("DROP TABLE IF EXISTS page_positions")
-        db.execSQL("DROP TABLE IF EXISTS post_content")
-        db.execSQL("DROP TABLE IF EXISTS posts")
-        db.execSQL("DROP TABLE IF EXISTS feeds")
-        onCreate(db)
+        ReaderDatabaseMigrations.migrate(SQLiteMigrationTarget(db), oldVersion, newVersion)
     }
 
     fun ensureSeedArticle() {
@@ -700,7 +693,7 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
 
     private companion object {
         const val DATABASE_NAME = "eink_sync_reader.db"
-        const val DATABASE_VERSION = 6
+        const val DATABASE_VERSION = ReaderDatabaseMigrations.CURRENT_VERSION
         const val SEED_FEED_ID = "local_seed"
         const val SEED_POST_ID = "local_seed_reader"
         const val PAGE_BREAK = "\n---page---\n"
