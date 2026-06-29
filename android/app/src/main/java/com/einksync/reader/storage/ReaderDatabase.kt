@@ -332,6 +332,7 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                         hasContent = cursor.getInt(7) == 1,
                         updatedAt = cursor.getString(8),
                         isLocalSeed = cursor.getString(9) == "local",
+                        readingTimeMinutes = cursor.getInt(10),
                     )
                 )
             }

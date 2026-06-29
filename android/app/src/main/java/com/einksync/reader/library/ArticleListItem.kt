@@ -11,15 +11,25 @@ data class ArticleListItem(
     val hasContent: Boolean,
     val updatedAt: String,
     val isLocalSeed: Boolean = false,
+    val readingTimeMinutes: Int = 0,
 ) {
+    val isInProgress: Boolean
+        get() = progressPercent > 0 && progressPercent < 100
+
+    val readingTimeLabel: String
+        get() = when {
+            readingTimeMinutes <= 0 -> ""
+            readingTimeMinutes == 1 -> "1 min"
+            else -> "$readingTimeMinutes min"
+        }
+
     fun summaryLine(): String {
         val flags = buildList {
-            if (isFavorite) add("starred")
             add(if (isRead) "read" else "unread")
-            add("$progressPercent%")
+            if (readingTimeMinutes > 0) add(readingTimeLabel)
             if (!hasContent) add("metadata only")
-        }.joinToString(" · ")
+        }.joinToString(" \u00b7 ")
         val byline = author?.takeIf { it.isNotBlank() }?.let { " / $it" }.orEmpty()
-        return "$feedTitle$byline · $flags"
+        return "$feedTitle$byline \u00b7 $flags"
     }
 }

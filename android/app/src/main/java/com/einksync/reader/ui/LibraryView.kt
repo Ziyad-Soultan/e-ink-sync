@@ -34,13 +34,28 @@ class LibraryView(
         root.addView(title("Library"))
         root.addView(body(state.headerLine))
         root.addView(actionRow(state))
-        root.addView(section("Articles"))
-
         if (state.visibleArticles.isEmpty()) {
+            root.addView(section("Articles"))
             root.addView(emptyCard("No articles yet. Sync once, then this screen should become useful instead of decorative."))
         } else {
-            state.visibleArticles.forEachIndexed { index, article ->
-                root.addView(articleRow(index + 1, article))
+            var number = 1
+            if (state.continueReading.isNotEmpty()) {
+                root.addView(section("Continue Reading"))
+                state.continueReading.forEach { article ->
+                    root.addView(articleRow(number++, article))
+                }
+            }
+            if (state.unreadArticles.isNotEmpty()) {
+                root.addView(section("Unread"))
+                state.unreadArticles.forEach { article ->
+                    root.addView(articleRow(number++, article))
+                }
+            }
+            if (state.readArticles.isNotEmpty()) {
+                root.addView(section("Read"))
+                state.readArticles.forEach { article ->
+                    root.addView(articleRow(number++, article))
+                }
             }
         }
     }

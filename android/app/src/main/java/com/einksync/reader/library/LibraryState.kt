@@ -11,12 +11,24 @@ class LibraryState(
         allArticles
     }
 
-    val primaryActionLabel: String = if (isSyncing) "Syncing…" else "Sync Now"
+    val continueReading: List<ArticleListItem> =
+        visibleArticles.filter { it.isInProgress }.sortedByDescending { it.updatedAt }
+
+    val unreadArticles: List<ArticleListItem> =
+        visibleArticles.filterNot { it.isRead }.filterNot { it.isInProgress }
+            .sortedByDescending { it.updatedAt }
+
+    val readArticles: List<ArticleListItem> =
+        visibleArticles.filter { it.isRead }.sortedByDescending { it.updatedAt }
+
+    val primaryActionLabel: String = if (isSyncing) "Syncing\u2026" else "Sync Now"
 
     val headerLine: String = when {
-        isSyncing -> "Pulling the latest cache. Don’t spam the button, this is not an elevator."
+        isSyncing -> "Pulling the latest cache."
         visibleArticles.isEmpty() -> "No cached articles yet. Sync when the backend is reachable."
-        visibleArticles.size == 1 -> "1 article cached."
-        else -> "${visibleArticles.size} articles cached."
+        else -> {
+            val unread = unreadArticles.size + continueReading.size
+            "${visibleArticles.size} articles \u00b7 $unread unread"
+        }
     }
 }

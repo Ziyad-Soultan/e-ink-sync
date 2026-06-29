@@ -6,33 +6,57 @@ import org.junit.Test
 
 class LibraryStateTest {
     @Test
-    fun hidesLocalSeedWhenRealArticlesExistAndLocksPrimaryActionWhileSyncing() {
+    fun hidesLocalSeedAndGroupsByProgressState() {
         val seed = item("seed", isLocalSeed = true)
-        val real = item("real", isLocalSeed = false)
+        val inProgress = item("progress", isLocalSeed = false, progress = 50)
+        val unread = item("unread", isLocalSeed = false, progress = 0)
+        val read = item("read", isLocalSeed = false, progress = 100, isRead = true)
 
         val state = LibraryState(
-            allArticles = listOf(seed, real),
+            allArticles = listOf(seed, inProgress, unread, read),
             isSyncing = true,
             status = "Syncing…",
         )
 
-        assertEquals(listOf(real), state.visibleArticles)
+        assertEquals(listOf(inProgress), state.continueReading)
+        assertEquals(listOf(unread), state.unreadArticles)
+        assertEquals(listOf(read), state.readArticles)
         assertEquals("Syncing…", state.primaryActionLabel)
-        assertFalse(state.headerLine.contains("2 articles"))
+        assertFalse(state.headerLine.contains("seed"))
     }
 
-    private fun item(id: String, isLocalSeed: Boolean): ArticleListItem {
+    @Test
+    fun headerLineShowsUnreadCount() {
+        val state = LibraryState(
+            allArticles = listOf(
+                item("a", progress = 0),
+                item("b", progress = 0),
+                item("c", progress = 100, isRead = true),
+            ),
+            isSyncing = false,
+            status = "ok",
+        )
+        assertEquals("3 articles · 2 unread", state.headerLine)
+    }
+
+    private fun item(
+        id: String,
+        isLocalSeed: Boolean = false,
+        progress: Int = 0,
+        isRead: Boolean = false,
+    ): ArticleListItem {
         return ArticleListItem(
             postId = id,
             title = id,
             feedTitle = "Feed",
             author = null,
-            progressPercent = 0,
-            isRead = false,
+            progressPercent = progress,
+            isRead = isRead,
             isFavorite = false,
             hasContent = true,
             updatedAt = "2026-06-29T00:00:00Z",
             isLocalSeed = isLocalSeed,
+            readingTimeMinutes = 5,
         )
     }
 }
