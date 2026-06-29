@@ -8,11 +8,22 @@ object MeasuredPagePaginator {
     fun paginate(
         sourcePages: List<ReaderPage>,
         maxBodyHeightPx: Int,
+        layoutSignature: String? = null,
         measurer: MeasuredText,
     ): List<ReaderPage> {
         if (sourcePages.isEmpty() || maxBodyHeightPx <= 0) {
             return sourcePages
         }
+
+        val savedMeasuredResumeIndex = sourcePages.firstNotNullOfOrNull { source ->
+            val savedPageIndex = source.resumePageIndex ?: source.pageIndex
+            if (source.isResumePage && source.layoutSignature == layoutSignature && layoutSignature != null) {
+                savedPageIndex
+            } else {
+                null
+            }
+        }
+        var runningPageIndex = 0
 
         val chunks = mutableListOf<MeasuredChunk>()
         for (source in sourcePages) {
@@ -22,9 +33,14 @@ object MeasuredPagePaginator {
                     MeasuredChunk(
                         source = source,
                         body = body,
-                        isResumeChunk = source.isResumePage && index == 0,
+                        isResumeChunk = if (savedMeasuredResumeIndex != null) {
+                            runningPageIndex == savedMeasuredResumeIndex
+                        } else {
+                            source.isResumePage && index == 0
+                        },
                     ),
                 )
+                runningPageIndex += 1
             }
         }
 
@@ -34,6 +50,8 @@ object MeasuredPagePaginator {
                 pageIndex = index,
                 pageCount = chunks.size,
                 isResumePage = chunk.isResumeChunk,
+                resumePageIndex = if (chunk.isResumeChunk) index else null,
+                layoutSignature = layoutSignature,
             )
         }
     }

@@ -124,6 +124,7 @@ class ReaderView(
             MeasuredPagePaginator.paginate(
                 sourcePages = sourcePages,
                 maxBodyHeightPx = bodyHeight,
+                layoutSignature = measuredLayoutSignature(contentWidth, bodyHeight),
                 measurer = StaticLayoutMeasuredText(bodyPaint, contentWidth),
             )
         } else {
@@ -132,6 +133,10 @@ class ReaderView(
 
         val resumeIndex = pages.indexOfFirst { it.isResumePage }
         pageIndex = if (resumeIndex >= 0) resumeIndex else pageIndex.coerceIn(0, pages.lastIndex)
+    }
+
+    private fun measuredLayoutSignature(contentWidth: Int, bodyHeight: Int): String {
+        return "staticlayout:v1:w=$contentWidth:h=$bodyHeight:text=${bodyPaint.textSize}"
     }
 
     private fun buildLayout(text: String, paint: TextPaint, contentWidth: Int): StaticLayout {

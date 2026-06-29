@@ -61,11 +61,11 @@ Phase 2A: Android reader foundation.
 
 ## In Progress
 
-- Tighten measured pagination resume/progress mapping so saved measured page positions survive app restart exactly.
+- Validate measured resume behavior on physical e-ink hardware once available.
 
 ## Next Planned
 
-- Persist measured page positions with a stable content/layout signature instead of mapping them back onto heuristic cached pages.
+- Add a reader-facing position/debug overlay only if physical-device validation shows resume drift.
 - Install and smoke-test the debug APK on the first physical Android e-ink device once available.
 
 ## Spec Drift Log
@@ -99,7 +99,8 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-06-29 | Android Pagination | Oversized semantic blocks are split into static page chunks under the character budget and covered by a unit test. | A single very long paragraph could previously become one oversized page. | Replace the character-budget heuristic with measured `StaticLayout` pagination after device/toolchain validation. |
 | 2026-06-29 | Android Emulation | Added a headless Android API 35 tablet AVD smoke path on main-pc. | No physical e-ink device is available yet, but APK install/launch/page-turn behavior needs continuous validation. | Real e-ink refresh behavior still requires physical hardware. |
 | 2026-06-29 | Android Debug Smoke | Added debug-only launch extras for backend URL/API token configuration. | Avoids brittle `run-as` SharedPreferences injection during emulator smoke tests. | Keep release builds ignoring debug extras; move to a real debug settings surface only if needed. |
-| 2026-06-29 | Android Pagination | `ReaderView` now re-paginates cached reader pages with `StaticLayout` after it knows the actual view width and body height. | Character-budget cached pages were a safe backend/cache scaffold but not a real device pagination boundary. | Progress resume still needs a stable measured-layout position model across restarts. |
+| 2026-06-29 | Android Pagination | `ReaderView` now re-paginates cached reader pages with `StaticLayout` after it knows the actual view width and body height. | Character-budget cached pages were a safe backend/cache scaffold but not a real device pagination boundary. | Progress resume still needs physical-device validation. |
+| 2026-06-29 | Android Progress | Saved Android page positions now carry a measured layout signature, and matching layouts resume at the saved measured page index. | Measured visible pages no longer have to masquerade as cached heuristic pages across restart. | Layout changes deliberately fall back to the first chunk of the saved article until a richer anchor model exists. |
 
 ## Agent Notes
 

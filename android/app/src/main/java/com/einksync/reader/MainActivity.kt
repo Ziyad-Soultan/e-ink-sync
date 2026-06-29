@@ -135,6 +135,7 @@ class MainActivity : Activity() {
                     postId = page.postId,
                     pageIndex = page.pageIndex,
                     pageCount = page.pageCount,
+                    layoutSignature = page.layoutSignature,
                 )
             }
         } catch (_: RejectedExecutionException) {

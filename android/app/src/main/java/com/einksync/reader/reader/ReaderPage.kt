@@ -7,4 +7,6 @@ data class ReaderPage(
     val pageIndex: Int = 0,
     val pageCount: Int = 1,
     val isResumePage: Boolean = false,
+    val resumePageIndex: Int? = null,
+    val layoutSignature: String? = null,
 )
