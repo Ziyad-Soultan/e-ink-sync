@@ -62,11 +62,11 @@ Phase 2A: Android reader foundation.
 
 ## In Progress
 
-- Validate text-anchor resume behavior on physical e-ink hardware once available.
+- Validate semantic-anchor resume behavior on physical e-ink hardware once available.
 
 ## Next Planned
 
-- Add semantic-block anchors on top of text offsets if physical-device validation shows drift after content changes.
+- Add real schema migrations instead of destructive Android cache upgrades before any user-facing release.
 - Install and smoke-test the debug APK on the first physical Android e-ink device once available.
 
 ## Spec Drift Log
@@ -104,6 +104,7 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-06-29 | Android Progress | Saved Android page positions now carry a measured layout signature, and matching layouts resume at the saved measured page index. | Measured visible pages no longer have to masquerade as cached heuristic pages across restart. | Layout changes deliberately fall back to the first chunk of the saved article until a richer anchor model exists. |
 | 2026-06-29 | Android Emulation | Added a deterministic long backend saved-page fixture for emulator pagination smoke tests. | The previous live smoke article was too short to force page turns or prove measured progress persistence end-to-end. | Next: move from page-index resume to text/semantic-block anchors. |
 | 2026-06-29 | Android Progress | Saved Android page positions now include text offsets and use `text:<offset>` position refs. | Text offsets survive layout/font changes better than page indexes. | Add semantic block IDs if content-edit drift becomes a real problem. |
+| 2026-06-29 | Android Progress | Saved Android page positions now include semantic block anchors plus intra-block offsets. | Stable block hashes let resume survive inserted content before the saved location better than absolute text offsets alone. | Replace hash-derived anchors with backend-provided block IDs if/when the semantic schema grows them. |
 
 ## Agent Notes
 

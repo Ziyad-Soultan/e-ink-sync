@@ -86,6 +86,8 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                 page_count INTEGER NOT NULL,
                 layout_signature TEXT,
                 text_offset INTEGER,
+                semantic_anchor TEXT,
+                semantic_offset INTEGER,
                 updated_at TEXT NOT NULL,
                 FOREIGN KEY(post_id) REFERENCES posts(post_id) ON DELETE CASCADE
             )
@@ -212,7 +214,9 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                 feeds.feed_type,
                 COALESCE(page_positions.page_index, 0) AS page_index,
                 page_positions.layout_signature AS layout_signature,
-                page_positions.text_offset AS text_offset
+                page_positions.text_offset AS text_offset,
+                page_positions.semantic_anchor AS semantic_anchor,
+                page_positions.semantic_offset AS semantic_offset
             FROM posts
             JOIN feeds ON feeds.feed_id = posts.feed_id
             JOIN post_content ON post_content.post_id = posts.post_id
@@ -234,6 +238,8 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                 val savedPageIndex = cursor.getInt(6)
                 val savedLayoutSignature = if (cursor.isNull(7)) null else cursor.getString(7)
                 val savedTextOffset = if (cursor.isNull(8)) null else cursor.getInt(8)
+                val savedSemanticAnchor = if (cursor.isNull(9)) null else cursor.getString(9)
+                val savedSemanticOffset = if (cursor.isNull(10)) null else cursor.getInt(10)
                 val cachedPages = loadCachedReaderPages(
                     postId = postId,
                     title = title,
@@ -241,6 +247,8 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                     resumePageIndex = savedPageIndex,
                     resumeLayoutSignature = savedLayoutSignature,
                     resumeTextOffset = savedTextOffset,
+                    resumeSemanticAnchor = savedSemanticAnchor,
+                    resumeSemanticOffset = savedSemanticOffset,
                 )
                 val pages = cachedPages.ifEmpty {
                     val generatedPages = SemanticPageBuilder.buildPages(
@@ -249,11 +257,15 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                         semanticJson = semanticJson,
                         fallbackPlainText = plainText,
                         resumePageIndex = savedPageIndex,
+                        resumeSemanticAnchor = savedSemanticAnchor,
+                        resumeSemanticOffset = savedSemanticOffset,
                     ).map { page ->
                         page.copy(
                             resumePageIndex = savedPageIndex,
                             layoutSignature = savedLayoutSignature,
                             resumeTextOffset = savedTextOffset,
+                            resumeSemanticAnchor = savedSemanticAnchor,
+                            resumeSemanticOffset = savedSemanticOffset,
                         )
                     }
                     cacheReaderPages(
@@ -398,6 +410,8 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         resumePageIndex: Int,
         resumeLayoutSignature: String?,
         resumeTextOffset: Int?,
+        resumeSemanticAnchor: String?,
+        resumeSemanticOffset: Int?,
     ): List<ReaderPage> {
         val pages = mutableListOf<ReaderPage>()
         readableDatabase.rawQuery(
@@ -439,6 +453,8 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                         textStartOffset = textStartOffset,
                         textEndOffset = textEndOffset,
                         resumeTextOffset = resumeTextOffset,
+                        resumeSemanticAnchor = resumeSemanticAnchor,
+                        resumeSemanticOffset = resumeSemanticOffset,
                     )
                 )
                 runningTextOffset = textEndOffset
@@ -537,7 +553,15 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         }
     }
 
-    fun saveReadingProgress(postId: String, pageIndex: Int, pageCount: Int, layoutSignature: String?, textOffset: Int?) {
+    fun saveReadingProgress(
+        postId: String,
+        pageIndex: Int,
+        pageCount: Int,
+        layoutSignature: String?,
+        textOffset: Int?,
+        semanticAnchor: String?,
+        semanticOffset: Int?,
+    ) {
         if (postId.isBlank() || postId == SEED_POST_ID || pageCount <= 0) {
             return
         }
@@ -551,7 +575,11 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         val isRead = flags.isRead || progressPercent >= 100
         val now = Instant.now().toString()
         val safeTextOffset = textOffset?.coerceAtLeast(0)
+        val safeSemanticAnchor = semanticAnchor?.takeIf { it.isNotBlank() }
+        val safeSemanticOffset = semanticOffset?.coerceAtLeast(0)
         val positionRef = when {
+            safeSemanticAnchor != null && safeSemanticOffset != null && safeTextOffset != null && !layoutSignature.isNullOrBlank() ->
+                "semantic:$safeSemanticAnchor:offset:$safeSemanticOffset:text:$safeTextOffset:layout:$layoutSignature:page:$safePageIndex"
             safeTextOffset != null && !layoutSignature.isNullOrBlank() -> "text:$safeTextOffset:layout:$layoutSignature:page:$safePageIndex"
             safeTextOffset != null -> "text:$safeTextOffset:page:$safePageIndex"
             layoutSignature.isNullOrBlank() -> "page:$safePageIndex"
@@ -569,6 +597,8 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                     put("page_count", pageCount)
                     put("layout_signature", layoutSignature)
                     put("text_offset", safeTextOffset)
+                    put("semantic_anchor", safeSemanticAnchor)
+                    put("semantic_offset", safeSemanticOffset)
                     put("updated_at", now)
                 },
                 SQLiteDatabase.CONFLICT_REPLACE,
@@ -670,7 +700,7 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
 
     private companion object {
         const val DATABASE_NAME = "eink_sync_reader.db"
-        const val DATABASE_VERSION = 5
+        const val DATABASE_VERSION = 6
         const val SEED_FEED_ID = "local_seed"
         const val SEED_POST_ID = "local_seed_reader"
         const val PAGE_BREAK = "\n---page---\n"

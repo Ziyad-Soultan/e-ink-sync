@@ -12,4 +12,8 @@ data class ReaderPage(
     val textStartOffset: Int = 0,
     val textEndOffset: Int = body.length,
     val resumeTextOffset: Int? = null,
+    val semanticAnchor: String? = null,
+    val semanticOffset: Int? = null,
+    val resumeSemanticAnchor: String? = null,
+    val resumeSemanticOffset: Int? = null,
 )

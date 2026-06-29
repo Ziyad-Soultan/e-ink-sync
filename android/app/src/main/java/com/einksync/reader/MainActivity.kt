@@ -137,6 +137,8 @@ class MainActivity : Activity() {
                     pageCount = page.pageCount,
                     layoutSignature = page.layoutSignature,
                     textOffset = page.textStartOffset,
+                    semanticAnchor = page.semanticAnchor,
+                    semanticOffset = page.semanticOffset,
                 )
             }
         } catch (_: RejectedExecutionException) {

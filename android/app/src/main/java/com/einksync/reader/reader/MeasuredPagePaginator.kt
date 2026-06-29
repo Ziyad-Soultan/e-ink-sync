@@ -70,6 +70,9 @@ object MeasuredPagePaginator {
                 textStartOffset = chunk.textStartOffset,
                 textEndOffset = chunk.textEndOffset,
                 resumeTextOffset = if (chunk.isResumeChunk) resumeTextOffset ?: chunk.textStartOffset else null,
+                semanticOffset = chunk.source.semanticOffset?.let { it + (chunk.textStartOffset - chunk.source.textStartOffset).coerceAtLeast(0) },
+                resumeSemanticAnchor = chunk.source.resumeSemanticAnchor,
+                resumeSemanticOffset = chunk.source.resumeSemanticOffset,
             )
         }
     }

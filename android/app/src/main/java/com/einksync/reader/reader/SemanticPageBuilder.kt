@@ -1,5 +1,6 @@
 package com.einksync.reader.reader
 
+import java.security.MessageDigest
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -12,38 +13,59 @@ object SemanticPageBuilder {
         semanticJson: String,
         fallbackPlainText: String,
         resumePageIndex: Int,
+        resumeSemanticAnchor: String? = null,
+        resumeSemanticOffset: Int? = null,
     ): List<ReaderPage> {
         val blocks = parseBlocks(semanticJson)
-        val pageBodies = if (blocks.isNotEmpty()) {
+        val pageSpecs = if (blocks.isNotEmpty()) {
             paginateBlocks(blocks)
         } else {
-            fallbackPlainText.split("\n---page---\n").map { it.trim() }.filter { it.isNotBlank() }
+            paginateFallback(fallbackPlainText)
         }.ifEmpty {
-            listOf(title)
+            listOf(PageSpec(body = title, textStartOffset = 0, textEndOffset = title.length))
         }
 
-        val safeResumeIndex = resumePageIndex.coerceIn(0, pageBodies.lastIndex)
-        return pageBodies.mapIndexed { index, body ->
+        val semanticResumeIndex = if (!resumeSemanticAnchor.isNullOrBlank()) {
+            pageSpecs.indexOfFirst { spec ->
+                spec.segments.any { segment ->
+                    segment.anchor == resumeSemanticAnchor &&
+                        (resumeSemanticOffset == null || resumeSemanticOffset in segment.startOffset..segment.endOffset)
+                }
+            }.takeIf { it >= 0 }
+        } else {
+            null
+        }
+        val safeResumeIndex = (semanticResumeIndex ?: resumePageIndex.coerceIn(0, pageSpecs.lastIndex))
+            .coerceIn(0, pageSpecs.lastIndex)
+
+        return pageSpecs.mapIndexed { index, spec ->
             ReaderPage(
                 postId = postId,
                 title = title,
-                body = body,
+                body = spec.body,
                 pageIndex = index,
-                pageCount = pageBodies.size,
+                pageCount = pageSpecs.size,
                 isResumePage = index == safeResumeIndex,
+                textStartOffset = spec.textStartOffset,
+                textEndOffset = spec.textEndOffset,
+                semanticAnchor = spec.segments.firstOrNull()?.anchor,
+                semanticOffset = spec.segments.firstOrNull()?.startOffset,
+                resumeSemanticAnchor = resumeSemanticAnchor,
+                resumeSemanticOffset = resumeSemanticOffset,
             )
         }
     }
 
-    private fun parseBlocks(semanticJson: String): List<String> {
+    private fun parseBlocks(semanticJson: String): List<SemanticBlock> {
         return try {
             val blocks = JSONObject(semanticJson).optJSONArray("blocks") ?: return emptyList()
-            val parsed = mutableListOf<String>()
+            val parsed = mutableListOf<SemanticBlock>()
             for (index in 0 until blocks.length()) {
                 val block = blocks.optJSONArray(index) ?: continue
+                val type = block.optString(0)
                 val text = blockText(block)
                 if (text.isNotBlank()) {
-                    parsed.add(text)
+                    parsed.add(SemanticBlock(anchor = blockAnchor(type, text), text = text))
                 }
             }
             parsed
@@ -70,53 +92,84 @@ object SemanticPageBuilder {
         return buildString {
             for (index in 0 until items.length()) {
                 val item = items.optString(index).trim()
-                if (item.isBlank()) {
-                    continue
-                }
-                if (isNotEmpty()) {
-                    append('\n')
-                }
+                if (item.isBlank()) continue
+                if (isNotEmpty()) append('\n')
                 append(if (ordered) "${index + 1}. " else "- ")
                 append(item)
             }
         }
     }
 
-    private fun paginateBlocks(blocks: List<String>): List<String> {
-        val pages = mutableListOf<String>()
+    private fun paginateBlocks(blocks: List<SemanticBlock>): List<PageSpec> {
+        val pages = mutableListOf<PageSpec>()
         val current = StringBuilder()
+        val currentSegments = mutableListOf<PageSegment>()
+        var runningTextOffset = 0
+
+        fun flushCurrent() {
+            if (current.isNotBlank()) {
+                pages.add(
+                    PageSpec(
+                        body = current.toString(),
+                        textStartOffset = currentSegments.firstOrNull()?.absoluteTextStart ?: runningTextOffset,
+                        textEndOffset = currentSegments.lastOrNull()?.absoluteTextEnd ?: runningTextOffset,
+                        segments = currentSegments.toList(),
+                    ),
+                )
+                current.clear()
+                currentSegments.clear()
+            }
+        }
 
         for (block in blocks) {
-            for (chunk in splitOversizedBlock(block)) {
+            val chunks = splitOversizedBlock(block.text)
+            var blockOffset = 0
+            chunks.forEach { chunk ->
                 if (current.isNotEmpty() && current.length + chunk.length + 2 > TARGET_PAGE_CHARS) {
-                    pages.add(current.toString())
-                    current.clear()
+                    flushCurrent()
                 }
                 if (current.isNotEmpty()) {
                     current.append("\n\n")
+                    runningTextOffset += 2
                 }
+                val chunkStart = runningTextOffset
                 current.append(chunk)
+                runningTextOffset += chunk.length
+                currentSegments.add(
+                    PageSegment(
+                        anchor = block.anchor,
+                        startOffset = blockOffset,
+                        endOffset = blockOffset + chunk.length,
+                        absoluteTextStart = chunkStart,
+                        absoluteTextEnd = runningTextOffset,
+                    ),
+                )
+                blockOffset += chunk.length
             }
         }
-
-        if (current.isNotBlank()) {
-            pages.add(current.toString())
-        }
-
+        flushCurrent()
         return pages
     }
 
-    private fun splitOversizedBlock(block: String): List<String> {
-        if (block.length <= TARGET_PAGE_CHARS) {
-            return listOf(block)
-        }
+    private fun paginateFallback(fallbackPlainText: String): List<PageSpec> {
+        var runningTextOffset = 0
+        return fallbackPlainText.split("\n---page---\n")
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .map { body ->
+                val start = runningTextOffset
+                val end = start + body.length
+                runningTextOffset = end
+                PageSpec(body = body, textStartOffset = start, textEndOffset = end)
+            }
+    }
 
+    private fun splitOversizedBlock(block: String): List<String> {
+        if (block.length <= TARGET_PAGE_CHARS) return listOf(block)
         val chunks = mutableListOf<String>()
         val current = StringBuilder()
         for (word in block.split(Regex("\\s+"))) {
-            if (word.isBlank()) {
-                continue
-            }
+            if (word.isBlank()) continue
             if (word.length > TARGET_PAGE_CHARS) {
                 if (current.isNotEmpty()) {
                     chunks.add(current.toString())
@@ -130,14 +183,34 @@ object SemanticPageBuilder {
                 chunks.add(current.toString())
                 current.clear()
             }
-            if (current.isNotEmpty()) {
-                current.append(' ')
-            }
+            if (current.isNotEmpty()) current.append(' ')
             current.append(word)
         }
-        if (current.isNotBlank()) {
-            chunks.add(current.toString())
-        }
+        if (current.isNotBlank()) chunks.add(current.toString())
         return chunks
     }
+
+    private fun blockAnchor(type: String, text: String): String {
+        val normalized = text.trim().replace(Regex("\\s+"), " ")
+        val input = "$type:$normalized"
+        val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        return bytes.take(8).joinToString("") { byte -> "%02x".format(byte) }
+    }
+
+    private data class SemanticBlock(val anchor: String, val text: String)
+
+    private data class PageSpec(
+        val body: String,
+        val textStartOffset: Int,
+        val textEndOffset: Int,
+        val segments: List<PageSegment> = emptyList(),
+    )
+
+    private data class PageSegment(
+        val anchor: String,
+        val startOffset: Int,
+        val endOffset: Int,
+        val absoluteTextStart: Int,
+        val absoluteTextEnd: Int,
+    )
 }
