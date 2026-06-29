@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.einksync.reader.debug.ReaderDebugStatus
 import com.einksync.reader.reader.ReaderPage
 import com.einksync.reader.reader.SemanticPageBuilder
 import org.json.JSONArray
@@ -682,6 +683,55 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         }
 
         return LocalPostFlags(isRead = false, isArchived = false, isFavorite = false)
+    }
+
+
+    fun loadDebugStatus(syncStatus: String? = null): ReaderDebugStatus {
+        val db = readableDatabase
+        val current = db.rawQuery(
+            """
+            SELECT posts.title, posts.progress, pending_post_states.position_ref
+            FROM posts
+            JOIN feeds ON feeds.feed_id = posts.feed_id
+            LEFT JOIN pending_post_states ON pending_post_states.post_id = posts.post_id
+            WHERE posts.is_archived = 0
+            ORDER BY
+                CASE WHEN feeds.feed_type = 'local' THEN 1 ELSE 0 END,
+                posts.updated_at DESC
+            LIMIT 1
+            """.trimIndent(),
+            null,
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                Triple(
+                    cursor.getString(0),
+                    cursor.getDouble(1),
+                    if (cursor.isNull(2)) null else cursor.getString(2),
+                )
+            } else {
+                Triple(null, null, null)
+            }
+        }
+        return ReaderDebugStatus(
+            databaseVersion = DATABASE_VERSION,
+            feedCount = countRows(db, "feeds"),
+            postCount = countRows(db, "posts"),
+            contentCount = countRows(db, "post_content"),
+            readerPageCount = countRows(db, "reader_pages"),
+            pagePositionCount = countRows(db, "page_positions"),
+            pendingStateCount = countRows(db, "pending_post_states"),
+            hasSyncCursor = !getSyncCursor().isNullOrBlank(),
+            currentTitle = current.first,
+            currentProgressPercent = current.second,
+            currentPositionRef = current.third,
+            syncStatus = syncStatus,
+        )
+    }
+
+    private fun countRows(db: SQLiteDatabase, table: String): Int {
+        db.rawQuery("SELECT COUNT(1) FROM $table", null).use { cursor ->
+            return if (cursor.moveToFirst()) cursor.getInt(0) else 0
+        }
     }
 
     private fun hasAnyPosts(): Boolean {

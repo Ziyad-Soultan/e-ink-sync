@@ -98,3 +98,7 @@ The first sync path is intentionally dependency-free:
 - The latest cursor is stored in `sync_meta`.
 
 This currently runs as a simple background thread from `MainActivity`. Replace it with a lifecycle-aware scheduler or WorkManager after the Android toolchain and first device validation are in place.
+
+## Debug status
+
+After sync, the reader appends a status page containing DB version, sync result, cache table counts, sync cursor presence, current article, progress, and position reference. This is intentionally plain platform-Views text for emulator and first-device diagnostics.

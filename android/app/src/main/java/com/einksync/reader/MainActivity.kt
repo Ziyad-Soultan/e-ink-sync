@@ -115,7 +115,12 @@ class MainActivity : Activity() {
             }
             runOnUiThread {
                 if (!destroyed) {
-                    readerView?.setPages(readerDatabase.loadFirstReadablePages(result.toReaderStatus()))
+                    readerDatabase.loadFirstReadablePages()
+                    readerView?.setPages(
+                        readerDatabase.loadFirstReadablePages(
+                            readerDatabase.loadDebugStatus(result.toReaderStatus()).toDisplayText(),
+                        ),
+                    )
                 }
             }
         }.apply { start() }
