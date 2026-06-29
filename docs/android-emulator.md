@@ -83,6 +83,18 @@ adb -s emulator-5554 shell screencap -p /sdcard/eink-sync-reader.png
 adb -s emulator-5554 pull /sdcard/eink-sync-reader.png ../artifacts/emulator/eink-sync-reader.png
 ```
 
+
+## Seed long pagination smoke article
+
+The backend includes a deterministic long saved-page fixture for emulator pagination/progress checks:
+
+```bash
+cd /mnt/archives/dev/eink/backend
+PYTHONPATH=. python scripts/seed_long_emulator_article.py
+```
+
+It creates/updates `Long Emulator Pagination Smoke` at `https://eink-sync.local/smoke/long-emulator-pagination`. Use that article before emulator DB checks that need multiple measured pages and `page_positions.layout_signature` evidence.
+
 ## Debug backend settings override
 
 Debug builds accept launch extras so emulator smoke runs do not need `run-as` shared-preferences surgery:

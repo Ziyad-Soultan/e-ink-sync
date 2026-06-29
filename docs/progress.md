@@ -58,6 +58,7 @@ Phase 2A: Android reader foundation.
 - Headless Android API 35 emulator smoke harness on main-pc for pre-device validation.
 - Emulator install/launch smoke showing setup screen, native reader screen, and tap-based page turn against synced backend content.
 - Debug-only Android launch extras for backend URL/API token smoke configuration.
+- Backend deterministic long emulator pagination fixture for measured page/progress smoke tests.
 
 ## In Progress
 
@@ -101,6 +102,7 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-06-29 | Android Debug Smoke | Added debug-only launch extras for backend URL/API token configuration. | Avoids brittle `run-as` SharedPreferences injection during emulator smoke tests. | Keep release builds ignoring debug extras; move to a real debug settings surface only if needed. |
 | 2026-06-29 | Android Pagination | `ReaderView` now re-paginates cached reader pages with `StaticLayout` after it knows the actual view width and body height. | Character-budget cached pages were a safe backend/cache scaffold but not a real device pagination boundary. | Progress resume still needs physical-device validation. |
 | 2026-06-29 | Android Progress | Saved Android page positions now carry a measured layout signature, and matching layouts resume at the saved measured page index. | Measured visible pages no longer have to masquerade as cached heuristic pages across restart. | Layout changes deliberately fall back to the first chunk of the saved article until a richer anchor model exists. |
+| 2026-06-29 | Android Emulation | Added a deterministic long backend saved-page fixture for emulator pagination smoke tests. | The previous live smoke article was too short to force page turns or prove measured progress persistence end-to-end. | Next: move from page-index resume to text/semantic-block anchors. |
 
 ## Agent Notes
 
