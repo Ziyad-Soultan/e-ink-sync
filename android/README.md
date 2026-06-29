@@ -22,6 +22,8 @@ Implemented in this scaffold:
 - Non-destructive feed/post cache upserts so metadata refreshes do not delete cached article bodies.
 - Semantic block parsing for backend content JSON.
 - Static reader-page generation with a cached `reader_pages` table.
+- Android debug APK build validation through the tracked Gradle wrapper.
+- Android unit test coverage for oversized semantic block pagination.
 
 Not implemented yet:
 
@@ -34,17 +36,15 @@ This project expects:
 
 - JDK 17 or newer.
 - Android SDK with `compileSdk` 35 installed.
-- Gradle or a generated Gradle wrapper.
 
-This repository does not currently track a Gradle wrapper JAR. Generate one from a machine with Gradle installed before expecting `./gradlew` commands to work.
+The repository now tracks a Gradle wrapper. From this directory, prefer `./gradlew` over a system Gradle install.
 
 ## Validation Commands
 
 From this directory, once the Android toolchain exists:
 
 ```bash
-gradle :app:assembleDebug
-gradle :app:testDebugUnitTest
+./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
 Device smoke check once ADB is available:
@@ -82,7 +82,7 @@ Tables:
 
 `post_content.semantic_json` stores the backend semantic content envelope. The reader now parses supported semantic blocks into static pages and caches those pages in `reader_pages` by content update timestamp. `post_content.plain_text` remains as a fallback for malformed or legacy cached content.
 
-The current page builder uses a conservative character budget per page. It is intentionally static and scroll-free, but it is not yet device-measured pagination against actual e-ink font metrics.
+The current page builder uses a conservative character budget per page. It is intentionally static and scroll-free, and oversized semantic blocks are split so one long paragraph cannot overflow into a single giant page. It is still not yet device-measured pagination against actual e-ink font metrics.
 
 ## Sync Path
 
