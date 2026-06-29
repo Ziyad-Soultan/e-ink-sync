@@ -136,6 +136,7 @@ class MainActivity : Activity() {
                     pageIndex = page.pageIndex,
                     pageCount = page.pageCount,
                     layoutSignature = page.layoutSignature,
+                    textOffset = page.textStartOffset,
                 )
             }
         } catch (_: RejectedExecutionException) {

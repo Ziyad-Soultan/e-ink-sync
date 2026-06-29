@@ -9,4 +9,7 @@ data class ReaderPage(
     val isResumePage: Boolean = false,
     val resumePageIndex: Int? = null,
     val layoutSignature: String? = null,
+    val textStartOffset: Int = 0,
+    val textEndOffset: Int = body.length,
+    val resumeTextOffset: Int? = null,
 )

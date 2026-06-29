@@ -15,43 +15,61 @@ object MeasuredPagePaginator {
             return sourcePages
         }
 
+        val resumeTextOffset = sourcePages.firstNotNullOfOrNull { it.resumeTextOffset }
         val savedMeasuredResumeIndex = sourcePages.firstNotNullOfOrNull { source ->
             val savedPageIndex = source.resumePageIndex ?: source.pageIndex
-            if (source.isResumePage && source.layoutSignature == layoutSignature && layoutSignature != null) {
+            if (resumeTextOffset == null && source.isResumePage && source.layoutSignature == layoutSignature && layoutSignature != null) {
                 savedPageIndex
             } else {
                 null
             }
         }
-        var runningPageIndex = 0
 
         val chunks = mutableListOf<MeasuredChunk>()
+        var runningPageIndex = 0
+        var fallbackSourceOffset = 0
         for (source in sourcePages) {
+            val sourceStartOffset = if (source.textStartOffset != 0 || source.pageIndex == 0) {
+                source.textStartOffset
+            } else {
+                fallbackSourceOffset
+            }
+            var localOffset = 0
             val bodyChunks = splitBody(source.body, maxBodyHeightPx, measurer).ifEmpty { listOf(source.body) }
             bodyChunks.forEachIndexed { index, body ->
+                val chunkStart = sourceStartOffset + localOffset + leadingWhitespaceLength(source.body, localOffset)
+                val chunkEnd = (chunkStart + body.length).coerceAtLeast(chunkStart)
                 chunks.add(
                     MeasuredChunk(
                         source = source,
                         body = body,
-                        isResumeChunk = if (savedMeasuredResumeIndex != null) {
-                            runningPageIndex == savedMeasuredResumeIndex
-                        } else {
-                            source.isResumePage && index == 0
+                        textStartOffset = chunkStart,
+                        textEndOffset = chunkEnd,
+                        isResumeChunk = when {
+                            resumeTextOffset != null -> resumeTextOffset in chunkStart until chunkEnd
+                            savedMeasuredResumeIndex != null -> runningPageIndex == savedMeasuredResumeIndex
+                            else -> source.isResumePage && index == 0
                         },
                     ),
                 )
+                localOffset = (chunkEnd - sourceStartOffset).coerceAtLeast(localOffset)
                 runningPageIndex += 1
             }
+            fallbackSourceOffset = sourceStartOffset + source.body.length
         }
 
-        return chunks.mapIndexed { index, chunk ->
+        val normalizedChunks = ensureOneResumeChunk(chunks, resumeTextOffset)
+        return normalizedChunks.mapIndexed { index, chunk ->
             chunk.source.copy(
                 body = chunk.body,
                 pageIndex = index,
-                pageCount = chunks.size,
+                pageCount = normalizedChunks.size,
                 isResumePage = chunk.isResumeChunk,
                 resumePageIndex = if (chunk.isResumeChunk) index else null,
                 layoutSignature = layoutSignature,
+                textStartOffset = chunk.textStartOffset,
+                textEndOffset = chunk.textEndOffset,
+                resumeTextOffset = if (chunk.isResumeChunk) resumeTextOffset ?: chunk.textStartOffset else null,
             )
         }
     }
@@ -89,9 +107,40 @@ object MeasuredPagePaginator {
         return if (boundary > 0) boundary else measuredEnd
     }
 
+    private fun leadingWhitespaceLength(text: String, startIndex: Int): Int {
+        var index = startIndex.coerceIn(0, text.length)
+        while (index < text.length && text[index].isWhitespace()) {
+            index += 1
+        }
+        return index - startIndex.coerceIn(0, text.length)
+    }
+
+    private fun ensureOneResumeChunk(chunks: List<MeasuredChunk>, resumeTextOffset: Int?): List<MeasuredChunk> {
+        if (chunks.isEmpty()) {
+            return chunks
+        }
+        val firstResumeIndex = chunks.indexOfFirst { it.isResumeChunk }.let { foundIndex ->
+            if (foundIndex >= 0) {
+                foundIndex
+            } else if (resumeTextOffset != null && resumeTextOffset >= chunks.last().textEndOffset) {
+                chunks.lastIndex
+            } else {
+                0
+            }
+        }
+        return chunks.mapIndexed { index, chunk ->
+            chunk.copy(isResumeChunk = index == firstResumeIndex)
+        }.let { normalized ->
+            val resumes = normalized.withIndex().filter { it.value.isResumeChunk }
+            if (resumes.size <= 1) normalized else normalized.mapIndexed { index, chunk -> chunk.copy(isResumeChunk = index == resumes.first().index) }
+        }
+    }
+
     private data class MeasuredChunk(
         val source: ReaderPage,
         val body: String,
+        val textStartOffset: Int,
+        val textEndOffset: Int,
         val isResumeChunk: Boolean,
     )
 }

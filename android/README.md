@@ -83,7 +83,7 @@ Tables:
 
 `post_content.semantic_json` stores the backend semantic content envelope. The reader now parses supported semantic blocks into static pages and caches those pages in `reader_pages` by content update timestamp. `post_content.plain_text` remains as a fallback for malformed or legacy cached content.
 
-The cache page builder still uses a conservative character budget so content can be stored before a device surface exists. At render time, `ReaderView` now re-paginates those cached bodies with Android `StaticLayout` using the actual view width and available body height. That keeps page turns static and scroll-free while moving the visible reader boundary away from pure character counts. Saved positions include the measured layout signature, so unchanged layouts can resume at the measured page index instead of pretending the cached heuristic page index is the same thing.
+The cache page builder still uses a conservative character budget so content can be stored before a device surface exists. At render time, `ReaderView` now re-paginates those cached bodies with Android `StaticLayout` using the actual view width and available body height. That keeps page turns static and scroll-free while moving the visible reader boundary away from pure character counts. Saved positions include a text offset and measured layout signature, so layout changes can resume near the same article text instead of pretending cached heuristic page indexes and measured visible page indexes are the same thing.
 
 ## Sync Path
 

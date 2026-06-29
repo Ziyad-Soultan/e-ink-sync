@@ -62,11 +62,11 @@ Phase 2A: Android reader foundation.
 
 ## In Progress
 
-- Validate measured resume behavior on physical e-ink hardware once available.
+- Validate text-anchor resume behavior on physical e-ink hardware once available.
 
 ## Next Planned
 
-- Add a reader-facing position/debug overlay only if physical-device validation shows resume drift.
+- Add semantic-block anchors on top of text offsets if physical-device validation shows drift after content changes.
 - Install and smoke-test the debug APK on the first physical Android e-ink device once available.
 
 ## Spec Drift Log
@@ -103,6 +103,7 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-06-29 | Android Pagination | `ReaderView` now re-paginates cached reader pages with `StaticLayout` after it knows the actual view width and body height. | Character-budget cached pages were a safe backend/cache scaffold but not a real device pagination boundary. | Progress resume still needs physical-device validation. |
 | 2026-06-29 | Android Progress | Saved Android page positions now carry a measured layout signature, and matching layouts resume at the saved measured page index. | Measured visible pages no longer have to masquerade as cached heuristic pages across restart. | Layout changes deliberately fall back to the first chunk of the saved article until a richer anchor model exists. |
 | 2026-06-29 | Android Emulation | Added a deterministic long backend saved-page fixture for emulator pagination smoke tests. | The previous live smoke article was too short to force page turns or prove measured progress persistence end-to-end. | Next: move from page-index resume to text/semantic-block anchors. |
+| 2026-06-29 | Android Progress | Saved Android page positions now include text offsets and use `text:<offset>` position refs. | Text offsets survive layout/font changes better than page indexes. | Add semantic block IDs if content-edit drift becomes a real problem. |
 
 ## Agent Notes
 
