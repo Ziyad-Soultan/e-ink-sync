@@ -87,14 +87,16 @@ object SemanticPageBuilder {
         val current = StringBuilder()
 
         for (block in blocks) {
-            if (current.isNotEmpty() && current.length + block.length + 2 > TARGET_PAGE_CHARS) {
-                pages.add(current.toString())
-                current.clear()
+            for (chunk in splitOversizedBlock(block)) {
+                if (current.isNotEmpty() && current.length + chunk.length + 2 > TARGET_PAGE_CHARS) {
+                    pages.add(current.toString())
+                    current.clear()
+                }
+                if (current.isNotEmpty()) {
+                    current.append("\n\n")
+                }
+                current.append(chunk)
             }
-            if (current.isNotEmpty()) {
-                current.append("\n\n")
-            }
-            current.append(block)
         }
 
         if (current.isNotBlank()) {
@@ -102,5 +104,40 @@ object SemanticPageBuilder {
         }
 
         return pages
+    }
+
+    private fun splitOversizedBlock(block: String): List<String> {
+        if (block.length <= TARGET_PAGE_CHARS) {
+            return listOf(block)
+        }
+
+        val chunks = mutableListOf<String>()
+        val current = StringBuilder()
+        for (word in block.split(Regex("\\s+"))) {
+            if (word.isBlank()) {
+                continue
+            }
+            if (word.length > TARGET_PAGE_CHARS) {
+                if (current.isNotEmpty()) {
+                    chunks.add(current.toString())
+                    current.clear()
+                }
+                chunks.addAll(word.chunked(TARGET_PAGE_CHARS))
+                continue
+            }
+            val separatorLength = if (current.isEmpty()) 0 else 1
+            if (current.isNotEmpty() && current.length + separatorLength + word.length > TARGET_PAGE_CHARS) {
+                chunks.add(current.toString())
+                current.clear()
+            }
+            if (current.isNotEmpty()) {
+                current.append(' ')
+            }
+            current.append(word)
+        }
+        if (current.isNotBlank()) {
+            chunks.add(current.toString())
+        }
+        return chunks
     }
 }
