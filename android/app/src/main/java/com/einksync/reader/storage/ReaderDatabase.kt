@@ -308,7 +308,8 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                 posts.is_favorite,
                 CASE WHEN post_content.post_id IS NULL THEN 0 ELSE 1 END AS has_content,
                 posts.updated_at,
-                feeds.feed_type
+                feeds.feed_type,
+                COALESCE(post_content.reading_time_minutes, 0) AS reading_time_minutes
             FROM posts
             JOIN feeds ON feeds.feed_id = posts.feed_id
             LEFT JOIN post_content ON post_content.post_id = posts.post_id

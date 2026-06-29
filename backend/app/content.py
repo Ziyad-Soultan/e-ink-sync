@@ -58,6 +58,29 @@ BOILERPLATE_SELECTORS = (
     '[aria-hidden="true"]',
 )
 
+# Tags that are walked out of the chosen content root in document order.
+SEMANTIC_TAGS: set[str] = {"h1", "h2", "h3", "p", "blockquote", "pre", "ul", "ol", "hr"}
+SEMANTIC_SELECTOR = ", ".join(sorted(SEMANTIC_TAGS))
+
+# A paragraph needs at least this many characters to count as "real" prose for
+# readability scoring. Matches the threshold used by Mozilla Readability.
+MIN_PARAGRAPH_LENGTH = 25
+
+# Element tags that may act as a content container candidate.
+CONTAINER_TAGS: set[str] = {
+    "article",
+    "main",
+    "section",
+    "div",
+    "body",
+    "td",
+    "li",
+    "blockquote",
+}
+
+# Explicit, high-priority content roots considered before Readability scoring.
+PRIORITY_ROOT_SELECTORS: tuple[str, ...] = ("article", "main", '[role="main"]', "body")
+
 
 def extract_semantic_blocks(html: str | bytes) -> list[list[Any]]:
     parser = SelectolaxParser(html)
@@ -65,12 +88,15 @@ def extract_semantic_blocks(html: str | bytes) -> list[list[Any]]:
     for node in parser.css(", ".join(BOILERPLATE_SELECTORS)):
         node.decompose()
 
-    root = first_node(parser, ["article", "main", '[role="main"]', "body"])
+    root = select_content_root(parser)
     if root is None:
         return []
 
     blocks: list[list[Any]] = []
-    for node in root.traverse():
+    # NOTE: selectolax `node.traverse()` is document-wide, not subtree-bounded,
+    # so we use the subtree-bounded `css()` query to guarantee that only nodes
+    # inside the chosen content root contribute to the payload.
+    for node in root.css(SEMANTIC_SELECTOR):
         tag = node.tag
         if tag in {"h1", "h2", "h3", "p", "blockquote", "pre"} and has_ancestor_tag(
             node,
@@ -93,6 +119,92 @@ def extract_semantic_blocks(html: str | bytes) -> list[list[Any]]:
             blocks.append(["hr"])
 
     return dedupe_adjacent_blocks(blocks)
+
+
+def select_content_root(parser: SelectolaxParser) -> Any | None:
+    """Pick the highest-scoring content container.
+
+    Mirrors the first pass of Mozilla Readability: collect candidate containers
+    (explicit semantic roots plus the direct parents of substantial paragraphs),
+    score each for readability quality, and prefer the best. When no candidate
+    has any real prose we fall back to the original structural priority order so
+    heading/list-only pages keep their existing behaviour.
+    """
+    candidates: list[Any] = []
+
+    # Explicit semantic containers are always candidates and are placed first so
+    # that `max()` breaks score ties in their favour (e.g. <article> over <body>).
+    for selector in ("article", "main", '[role="main"]'):
+        candidates.extend(parser.css(selector))
+
+    # The direct parent of every substantial paragraph is the classic Readability
+    # candidate. Restricting to direct parents stops a broad ancestor (typically
+    # <body>) from winning simply by aggregating all paragraph text on the page.
+    for paragraph in parser.css("p"):
+        if len(normalize_whitespace(paragraph.text(separator=" "))) < MIN_PARAGRAPH_LENGTH:
+            continue
+        parent = paragraph.parent
+        if parent is not None and parent.tag in CONTAINER_TAGS:
+            candidates.append(parent)
+
+    if not candidates:
+        return first_node(parser, list(PRIORITY_ROOT_SELECTORS))
+
+    best = max(candidates, key=readability_score)
+    if readability_score(best) <= 0.0:
+        return first_node(parser, list(PRIORITY_ROOT_SELECTORS))
+    return best
+
+
+def readability_score(node: Any) -> float:
+    """Heuristic content-quality score for a candidate container node.
+
+    Combines three readability signals, all measured over the node's subtree:
+
+    * **paragraph density** -- how much of the text lives in substantial ``<p>``
+      blocks rather than scattered snippets;
+    * **link density** -- the share of text wrapped in anchors. Navigation,
+      sidebars, comments and related-link widgets run link-hot, so a high value
+      deprioritises a container;
+    * **text-to-tag ratio** -- characters of text per element node. Dense prose
+      scores higher than markup-heavy chrome.
+
+    Returns ``0.0`` for nodes with no readable text.
+    """
+    total_text = normalize_whitespace(node.text(separator=" "))
+    total_text_len = len(total_text)
+    if total_text_len == 0:
+        return 0.0
+
+    meaningful_paras = 0
+    para_text_len = 0
+    total_paragraphs = 0
+    for paragraph in node.css("p"):
+        total_paragraphs += 1
+        para_text = normalize_whitespace(paragraph.text(separator=" "))
+        if len(para_text) >= MIN_PARAGRAPH_LENGTH:
+            meaningful_paras += 1
+            para_text_len += len(para_text)
+
+    link_text_len = sum(
+        len(normalize_whitespace(anchor.text(separator=" "))) for anchor in node.css("a")
+    )
+    link_density = min(link_text_len / total_text_len, 1.0)
+
+    # `css("*")` is subtree-bounded and includes the container itself, so it is a
+    # stable proxy for the amount of markup under the candidate.
+    element_count = max(len(node.css("*")), 1)
+    text_to_tag_ratio = total_text_len / element_count
+    para_density = meaningful_paras / element_count
+
+    # Base score rewards concentrated paragraph prose (Readability-style).
+    score = meaningful_paras + para_text_len / 100.0
+    # Reward dense, low-markup text.
+    score += para_density * 10.0
+    score += text_to_tag_ratio * 0.1
+    # Penalise link-heavy containers (nav, sidebar, comments, related links).
+    score *= 1.0 - link_density
+    return score
 
 
 def first_node(parser: SelectolaxParser, selectors: list[str]) -> Any | None:
