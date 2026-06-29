@@ -61,6 +61,9 @@ Phase 2A: Android reader foundation.
 - Backend deterministic long emulator pagination fixture for measured page/progress smoke tests.
 - Android cache upgrades now use explicit migrations instead of dropping reader tables.
 - Reader exposes a debug status page with sync/cache/progress diagnostics.
+- Physical-device smoke script and runbook are available under `android/scripts/install-smoke.sh` and `docs/android-device-smoke.md`.
+- Manual Sync Now, Diagnostics, Settings, and Reset Local Cache controls exist for emulator/first-device testing.
+- Library screen lists cached articles and opens a selected article instead of always entering the first readable post.
 
 ## In Progress
 
@@ -108,6 +111,7 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-06-29 | Android Progress | Saved Android page positions now include semantic block anchors plus intra-block offsets. | Stable block hashes let resume survive inserted content before the saved location better than absolute text offsets alone. | Replace hash-derived anchors with backend-provided block IDs if/when the semantic schema grows them. |
 | 2026-06-29 | Android Cache | Android cache upgrades now run explicit v1→v6 migrations instead of dropping all reader tables. | Installed clients must preserve cached content and reading progress across schema additions. | Add real instrumentation migration tests if the app adopts Room or a broader Android test harness. |
 | 2026-06-29 | Android Diagnostics | Added a reader-facing debug status page showing sync result, cache counts, cursor presence, current article, and progress. | Debugging only through adb was too painful before physical-device testing. | Replace with a proper diagnostics/settings screen once navigation exists. |
+| 2026-06-29 | Android UX | Added a library-first flow with manual sync, diagnostics, settings edit, and reset-local-cache controls. | The app needs to be operable on physical e-ink hardware without adb babysitting. | Add richer filtering/search only after first device testing. |
 
 ## Agent Notes
 

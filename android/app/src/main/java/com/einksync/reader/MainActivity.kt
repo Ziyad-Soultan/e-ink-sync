@@ -9,6 +9,7 @@ import com.einksync.reader.reader.ReaderPage
 import com.einksync.reader.reader.ReaderView
 import com.einksync.reader.storage.ReaderDatabase
 import com.einksync.reader.sync.SyncRepository
+import com.einksync.reader.ui.LibraryView
 import com.einksync.reader.ui.SetupView
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -33,9 +34,9 @@ class MainActivity : Activity() {
         readerDatabase.ensureSeedArticle()
 
         if (settingsStore.load().isConfigured) {
-            showReader()
+            showLibrary()
         } else {
-            showSetup()
+            showSetup(allowBack = false)
         }
     }
 
@@ -66,21 +67,48 @@ class MainActivity : Activity() {
         settingsStore.save(override)
     }
 
-    private fun showSetup() {
+    private fun showSetup(allowBack: Boolean) {
+        readerView = null
         setContentView(
             SetupView(
                 context = this,
                 initialSettings = settingsStore.load(),
                 onSave = { settings ->
                     settingsStore.save(settings)
-                    showReader()
+                    showLibrary("Settings saved. Hit Sync Now to refresh the cache.")
+                },
+                onCancel = if (allowBack) ({ showLibrary() }) else null,
+                onClear = if (allowBack) ({
+                    settingsStore.clear()
+                    showSetup(allowBack = false)
+                }) else null,
+            ),
+        )
+        overridePendingTransition(0, 0)
+    }
+
+    private fun showLibrary(status: String? = null) {
+        readerView = null
+        setContentView(
+            LibraryView(
+                context = this,
+                articles = readerDatabase.listArticles(),
+                status = readerDatabase.loadDebugStatus(status).toDisplayText(),
+                onOpenArticle = { postId -> showReader(postId) },
+                onSyncNow = { syncInBackground() },
+                onDiagnostics = { showDiagnostics(status) },
+                onSettings = { showSetup(allowBack = true) },
+                onResetCache = {
+                    readerDatabase.resetLocalCache()
+                    readerDatabase.ensureSeedArticle()
+                    showLibrary("Local cache reset. Settings were preserved.")
                 },
             ),
         )
         overridePendingTransition(0, 0)
     }
 
-    private fun showReader() {
+    private fun showReader(postId: String) {
         val view = ReaderView(
             context = this,
             refreshController = GenericRefreshController(fullRefreshEveryTurns = 8),
@@ -88,12 +116,38 @@ class MainActivity : Activity() {
                 persistProgressInBackground(page)
             },
         )
-        view.setPages(readerDatabase.loadFirstReadablePages())
+        view.setPages(readerDatabase.loadArticlePages(postId = postId))
         readerView = view
 
         setContentView(view)
         overridePendingTransition(0, 0)
-        syncInBackground()
+    }
+
+    private fun showDiagnostics(status: String? = null) {
+        val view = ReaderView(
+            context = this,
+            refreshController = GenericRefreshController(fullRefreshEveryTurns = 8),
+        )
+        view.setPages(
+            listOf(
+                ReaderPage(
+                    postId = "",
+                    title = "Diagnostics",
+                    body = readerDatabase.loadDebugStatus(status).toDisplayText(),
+                ),
+            ),
+        )
+        readerView = view
+        setContentView(view)
+        overridePendingTransition(0, 0)
+    }
+
+    override fun onBackPressed() {
+        if (readerView != null) {
+            showLibrary()
+        } else {
+            super.onBackPressed()
+        }
     }
 
     private fun syncInBackground() {
@@ -116,11 +170,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (!destroyed) {
                     readerDatabase.loadFirstReadablePages()
-                    readerView?.setPages(
-                        readerDatabase.loadFirstReadablePages(
-                            readerDatabase.loadDebugStatus(result.toReaderStatus()).toDisplayText(),
-                        ),
-                    )
+                    showLibrary(result.toReaderStatus())
                 }
             }
         }.apply { start() }

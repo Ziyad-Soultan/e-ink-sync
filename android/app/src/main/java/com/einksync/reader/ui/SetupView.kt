@@ -16,6 +16,8 @@ class SetupView(
     context: Context,
     initialSettings: BackendSettings,
     private val onSave: (BackendSettings) -> Unit,
+    private val onCancel: (() -> Unit)? = null,
+    private val onClear: (() -> Unit)? = null,
 ) : LinearLayout(context) {
     private val backendUrlInput = EditText(context)
     private val apiTokenInput = EditText(context)
@@ -33,6 +35,8 @@ class SetupView(
         addView(label("API Token"))
         addView(input(apiTokenInput, "Local API token", initialSettings.apiToken, isPassword = true))
         addView(saveButton())
+        onCancel?.let { addView(secondaryButton("Back Without Saving", it)) }
+        onClear?.let { addView(secondaryButton("Clear Settings", it)) }
         addView(messageView.apply {
             setTextColor(Color.BLACK)
             textSize = 14f
@@ -115,6 +119,22 @@ class SetupView(
         }
     }
 
+
+    private fun secondaryButton(label: String, action: () -> Unit): TextView {
+        return TextView(context).apply {
+            text = label
+            setTextColor(Color.BLACK)
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            background = borderedBox(strokeWidth = 2)
+            setPadding(18, 14, 18, 14)
+            layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(0, 0, 0, 12)
+            }
+            setOnClickListener { action() }
+        }
+    }
     private fun borderedBox(strokeWidth: Int = 2): GradientDrawable {
         return GradientDrawable().apply {
             setColor(Color.WHITE)

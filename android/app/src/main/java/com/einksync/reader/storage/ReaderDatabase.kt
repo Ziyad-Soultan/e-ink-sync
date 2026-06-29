@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.einksync.reader.debug.ReaderDebugStatus
+import com.einksync.reader.library.ArticleListItem
 import com.einksync.reader.reader.ReaderPage
 import com.einksync.reader.reader.SemanticPageBuilder
 import org.json.JSONArray
@@ -197,6 +198,12 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
     }
 
     fun loadFirstReadablePages(status: String? = null): List<ReaderPage> {
+        return loadArticlePages(postId = null, status = status)
+    }
+
+    fun loadArticlePages(postId: String?, status: String? = null): List<ReaderPage> {
+        val selection = if (postId.isNullOrBlank()) "posts.is_archived = 0" else "posts.post_id = ? AND posts.is_archived = 0"
+        val args = if (postId.isNullOrBlank()) null else arrayOf(postId)
         readableDatabase.rawQuery(
             """
             SELECT
@@ -215,13 +222,13 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             JOIN feeds ON feeds.feed_id = posts.feed_id
             JOIN post_content ON post_content.post_id = posts.post_id
             LEFT JOIN page_positions ON page_positions.post_id = posts.post_id
-            WHERE posts.is_archived = 0
+            WHERE $selection
             ORDER BY
                 CASE WHEN feeds.feed_type = 'local' THEN 1 ELSE 0 END,
                 posts.updated_at DESC
             LIMIT 1
             """.trimIndent(),
-            null,
+            args,
         ).use { cursor ->
             if (cursor.moveToFirst()) {
                 val postId = cursor.getString(0)
@@ -284,6 +291,68 @@ class ReaderDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                 body = "The offline cache is empty. Sync will populate this once the backend client is wired in.",
             ),
         )
+    }
+
+
+    fun listArticles(): List<ArticleListItem> {
+        val articles = mutableListOf<ArticleListItem>()
+        readableDatabase.rawQuery(
+            """
+            SELECT
+                posts.post_id,
+                posts.title,
+                feeds.title AS feed_title,
+                posts.author,
+                posts.progress,
+                posts.is_read,
+                posts.is_favorite,
+                CASE WHEN post_content.post_id IS NULL THEN 0 ELSE 1 END AS has_content,
+                posts.updated_at,
+                feeds.feed_type
+            FROM posts
+            JOIN feeds ON feeds.feed_id = posts.feed_id
+            LEFT JOIN post_content ON post_content.post_id = posts.post_id
+            WHERE posts.is_archived = 0
+            ORDER BY
+                CASE WHEN feeds.feed_type = 'local' THEN 1 ELSE 0 END,
+                posts.updated_at DESC
+            """.trimIndent(),
+            null,
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                articles.add(
+                    ArticleListItem(
+                        postId = cursor.getString(0),
+                        title = cursor.getString(1),
+                        feedTitle = cursor.getString(2),
+                        author = if (cursor.isNull(3)) null else cursor.getString(3),
+                        progressPercent = cursor.getDouble(4).roundToInt().coerceIn(0, 100),
+                        isRead = cursor.getInt(5) == 1,
+                        isFavorite = cursor.getInt(6) == 1,
+                        hasContent = cursor.getInt(7) == 1,
+                        updatedAt = cursor.getString(8),
+                    )
+                )
+            }
+        }
+        return articles
+    }
+
+    fun resetLocalCache() {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("pending_post_states", null, null)
+            db.delete("reader_pages", null, null)
+            db.delete("page_positions", null, null)
+            db.delete("post_content", null, null)
+            db.delete("posts", null, null)
+            db.delete("feeds", null, null)
+            db.delete("sync_meta", null, null)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun getSyncCursor(): String? {

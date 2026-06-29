@@ -102,3 +102,9 @@ This currently runs as a simple background thread from `MainActivity`. Replace i
 ## Debug status
 
 After sync, the reader appends a status page containing DB version, sync result, cache table counts, sync cursor presence, current article, progress, and position reference. This is intentionally plain platform-Views text for emulator and first-device diagnostics.
+
+## Library and diagnostics flow
+
+Configured launches now open a Library screen instead of immediately opening the first post. The Library lists cached articles, offers Sync Now, Diagnostics, Settings, and Reset Local Cache, and opens a selected article in the same static reader surface. Android back returns from reader/diagnostics to Library.
+
+Physical-device smoke instructions live in `../docs/android-device-smoke.md`; the repeatable helper is `scripts/install-smoke.sh`.
