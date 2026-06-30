@@ -27,6 +27,7 @@ Phase 2A: Android reader foundation.
 - Latest posts endpoint backed by SQLite.
 - Sync status endpoint backed by SQLite.
 - Full article HTML fetching for feed entries with canonical links.
+- Feed sync now prefers feed-provided full HTML content when present and falls back to feed summaries when fetched article pages are much worse than the feed summary.
 - Manual saved URL endpoint backed by semantic extraction.
 - Semantic HTML extraction for headings, paragraphs, blockquotes, lists, rules, and preformatted text.
 - Post detail endpoint backed by stored semantic content.
@@ -52,6 +53,11 @@ Phase 2A: Android reader foundation.
 - Android feed/post metadata upserts no longer use destructive SQLite `REPLACE`.
 - Android semantic content parser for headings, paragraphs, blockquotes, lists, rules, and preformatted blocks.
 - Android cached static reader-page generation in `reader_pages`.
+- Content extraction tries content:encoded from feeds before article fetch.
+- Summary-fallback prefers longer feed summaries over low-quality fetched HTML.
+- arXiv source adapter: detects arXiv feeds, normalises abstract boilerplate, extracts paper metadata.
+- arXiv entries skip abs-page fetching; abstract comes from RSS summary.
+- Paper metadata (arxiv_id, pdf_url, primary_category) stored in content_json.
 - Android `ReaderView` re-paginates cached reader pages against measured `StaticLayout` body height/width after the view has real device dimensions.
 - Android build validation with JDK 17, Android SDK 35, Gradle wrapper, and `:app:assembleDebug`.
 - Android unit test coverage for oversized semantic-block pagination.
@@ -92,6 +98,7 @@ Use this section whenever implementation differs from existing docs or when docs
 | 2026-05-29 | Sync Deletes | Deleting a feed now emits post tombstones for posts under that feed. | Offline clients need explicit purge records for cached posts, not only a parent feed tombstone. | Add individual post delete only if the product needs it. |
 | 2026-05-29 | Feeds | Added JSON-based OPML import instead of multipart upload. | Avoids adding `python-multipart` and keeps the backend image small while proving import behavior. | Add multipart file upload only if client UX needs it. |
 | 2026-05-29 | Saved Pages | Saved pages use an internal `Saved Pages` feed with `feed_type: saved`; normal sync fetches only `rss` and `substack` feeds. | Avoids a separate source table while preventing the internal saved-page source from being fetched as RSS. | Revisit if saved pages need their own source metadata. |
+| 2026-06-29 | Sync Extraction | Feed sync now prefers entry `content` HTML when a feed exposes it, and rejects fetched article bodies that are dramatically worse than the feed summary. | Public Substack feeds often ship the full post in the feed, while arXiv abstract pages and similar pages can extract boilerplate that is worse than the feed summary. | xkcd-style weak-markup pages still need stronger readability filtering or source-specific handling. |
 | 2026-05-29 | Android | Started with platform Android Views and a custom reader surface instead of Compose. | The reader needs auditable no-animation behavior and a small dependency footprint for low-spec e-ink devices. | Revisit Compose only for non-reader screens after the native reader loop is proven. |
 | 2026-05-29 | Android Validation | Android scaffold was added without local APK build validation. | The current machine has no Java, Gradle, ADB, or Android SDK on PATH. | Install Android toolchain or add CI before claiming Android build success. |
 | 2026-05-31 | Android Cache | Android cache uses direct `SQLiteOpenHelper` instead of Room. | Avoids adding AndroidX dependencies before the APK build/device validation path exists. | Revisit Room if direct SQLite becomes migration-heavy. |

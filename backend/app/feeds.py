@@ -282,6 +282,8 @@ def detect_feed_type(url: str) -> str:
     parsed = urlparse(url)
     if parsed.netloc.endswith("substack.com") and parsed.path.rstrip("/") == "/feed":
         return "substack"
+    if parsed.netloc.endswith("arxiv.org"):
+        return "arxiv"
     return "rss"
 
 

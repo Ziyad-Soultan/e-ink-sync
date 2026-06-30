@@ -15,10 +15,13 @@ import httpx
 from app.config import Settings, get_settings
 from app.content import block_text, blocks_from_text, extract_semantic_blocks, html_to_text, normalize_whitespace
 from app.db import connect
+from app.arxiv import extract_arxiv_id, normalize_arxiv_summary, pdf_url_from_id, primary_category_from_feed_url
 from app.posts import serialize_post_state, serialize_post_summary
 
 ARTICLE_EXTRACTOR_VERSION = "article-html-v1"
 SUMMARY_EXTRACTOR_VERSION = "feed-summary-v1"
+FEED_CONTENT_EXTRACTOR_VERSION = "feed-content-html-v1"
+ARXIV_EXTRACTOR_VERSION = "arxiv-abstract-v1"
 CONTENT_SCHEMA_VERSION = 1
 WORDS_PER_MINUTE = 220
 SYNC_CURSOR_PREFIX = "syncv1:"
@@ -206,11 +209,11 @@ def load_feeds(connection: Any, feed_ids: list[str] | None) -> list[Any]:
         placeholders = ",".join("?" for _ in feed_ids)
         return connection.execute(
             f"""
-            SELECT id, url, etag, last_modified
+            SELECT id, url, etag, last_modified, feed_type
             FROM feeds
             WHERE id IN ({placeholders})
                 AND deleted_at IS NULL
-                AND feed_type IN ('rss', 'substack')
+                AND feed_type IN ('rss', 'substack', 'arxiv')
             ORDER BY created_at ASC
             """,
             feed_ids,
@@ -218,10 +221,10 @@ def load_feeds(connection: Any, feed_ids: list[str] | None) -> list[Any]:
 
     return connection.execute(
         """
-        SELECT id, url, etag, last_modified
+        SELECT id, url, etag, last_modified, feed_type
         FROM feeds
         WHERE deleted_at IS NULL
-            AND feed_type IN ('rss', 'substack')
+            AND feed_type IN ('rss', 'substack', 'arxiv')
         ORDER BY created_at ASC
         """
     ).fetchall()
@@ -530,7 +533,7 @@ def sync_feed(
     posts_updated = 0
 
     for entry in parsed.entries:
-        result = upsert_entry(connection, feed["id"], parsed.feed, entry, settings, fetcher)
+        result = upsert_entry(connection, feed["id"], feed["feed_type"], feed["url"], parsed.feed, entry, settings, fetcher)
         posts_added += result["added"]
         posts_updated += result["updated"]
 
@@ -546,6 +549,8 @@ def fetch_feed(url: str, headers: dict[str, str], timeout: float) -> httpx.Respo
 def upsert_entry(
     connection: Any,
     feed_id: str,
+    feed_type: str,
+    feed_url: str,
     feed_meta: Any,
     entry: Any,
     settings: Settings,
@@ -562,12 +567,24 @@ def upsert_entry(
     author = entry.get("author")
     summary_html = entry.get("summary") or entry.get("description") or ""
     summary_text = html_to_text(summary_html)
-    content_blocks, content_text, extractor_version, extraction_ms = entry_content(
-        canonical_url=canonical_url,
-        summary_text=summary_text,
-        settings=settings,
-        fetcher=fetcher,
-    )
+    content_html = extract_entry_content_html(entry)
+    paper_meta = None
+    if feed_type == "arxiv":
+        content_blocks, content_text, extractor_version, extraction_ms, paper_meta = (
+            arxiv_entry_content(
+                canonical_url=canonical_url,
+                summary_html=summary_html,
+                feed_url=feed_url,
+            )
+        )
+    else:
+        content_blocks, content_text, extractor_version, extraction_ms = entry_content(
+            canonical_url=canonical_url,
+            summary_text=summary_text,
+            content_html=content_html,
+            settings=settings,
+            fetcher=fetcher,
+        )
     word_count = len(content_text.split())
     content_hash = hashlib.sha256(content_text.encode("utf-8")).hexdigest()
     published_at = parsed_time_to_iso(entry.get("published_parsed") or entry.get("created_parsed"))
@@ -643,6 +660,7 @@ def upsert_entry(
         reading_time_minutes=reading_time_minutes,
         content_hash=content_hash,
         blocks=content_blocks,
+        paper=paper_meta,
     )
     payload = json.dumps(content_json, separators=(",", ":"))
     connection.execute(
@@ -691,10 +709,17 @@ def entry_content(
     *,
     canonical_url: str | None,
     summary_text: str,
+    content_html: str | None,
     settings: Settings,
     fetcher: FeedFetcher,
 ) -> tuple[list[list[Any]], str, str, float]:
     start = perf_counter()
+    if content_html:
+        blocks = extract_semantic_blocks(content_html)
+        text = block_text(blocks)
+        if blocks and text and not should_prefer_summary(summary_text, text):
+            return blocks, text, FEED_CONTENT_EXTRACTOR_VERSION, elapsed_ms(start)
+
     if canonical_url:
         try:
             response = fetcher(
@@ -705,13 +730,55 @@ def entry_content(
             if not response.is_error:
                 blocks = extract_semantic_blocks(response.content)
                 text = block_text(blocks)
-                if blocks and text:
+                if blocks and text and not should_prefer_summary(summary_text, text):
                     return blocks, text, ARTICLE_EXTRACTOR_VERSION, elapsed_ms(start)
         except Exception:  # noqa: BLE001 - article fetch failure should fall back to feed summary.
             pass
 
     blocks = blocks_from_text(summary_text)
     return blocks, block_text(blocks), SUMMARY_EXTRACTOR_VERSION, elapsed_ms(start)
+
+
+def extract_entry_content_html(entry: Any) -> str | None:
+    content = entry.get("content") or []
+    for item in content:
+        value = item.get("value") if isinstance(item, dict) else None
+        if isinstance(value, str) and normalize_whitespace(html_to_text(value)):
+            return value
+    return None
+
+
+def should_prefer_summary(summary_text: str, candidate_text: str) -> bool:
+    if not summary_text or not candidate_text:
+        return False
+    return len(summary_text) > len(candidate_text) * 1.5
+
+
+def arxiv_entry_content(
+    *,
+    canonical_url: str | None,
+    summary_html: str,
+    feed_url: str,
+) -> tuple[list[list[Any]], str, str, float, dict[str, Any] | None]:
+    """Extract content for an arXiv RSS entry.
+
+    For arXiv entries the feed summary contains the authoritative abstract.
+    We normalise it, derive paper metadata, and skip fetching the abs page
+    entirely because the arXiv website renders via JavaScript.
+    """
+    start = perf_counter()
+    abstract = normalize_arxiv_summary(summary_html)
+    blocks = blocks_from_text(abstract) if abstract else blocks_from_text(summary_html)
+    text = block_text(blocks)
+    arxiv_id = extract_arxiv_id(canonical_url)
+    paper_meta: dict[str, Any] | None = None
+    if arxiv_id:
+        paper_meta = {
+            "arxiv_id": arxiv_id,
+            "pdf_url": pdf_url_from_id(arxiv_id),
+            "primary_category": primary_category_from_feed_url(feed_url),
+        }
+    return blocks, text, ARXIV_EXTRACTOR_VERSION, elapsed_ms(start), paper_meta
 
 
 def elapsed_ms(start: float) -> float:
@@ -777,6 +844,7 @@ def build_content_json(
     reading_time_minutes: int,
     content_hash: str,
     blocks: list[list[Any]],
+    paper: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     return {
         "schema_version": CONTENT_SCHEMA_VERSION,
@@ -793,7 +861,7 @@ def build_content_json(
         "reading_time_minutes": reading_time_minutes,
         "content_hash": f"sha256:{content_hash}",
         "blocks": blocks,
-    }
+    } | ({"paper": paper} if paper else {})
 
 
 def serialize_sync_run(row: Any) -> dict[str, Any]:

@@ -96,3 +96,20 @@ Consequences:
 - The reader starts as a custom `View` drawing static pages.
 - Compose can be reconsidered later only for non-reader screens if it does not introduce animation or memory risk.
 - WebView remains banned for article rendering.
+
+## 2026-06-30: arXiv Source Adapter
+
+Decision:
+- arXiv feeds detected as feed_type: "arxiv" and processed through a dedicated adapter.
+- arXiv entries never fetch the abs page — the RSS summary contains the authoritative abstract.
+- Paper metadata (arxiv_id, pdf_url, primary_category) stored alongside semantic content.
+
+Context:
+- arXiv RSS embeds the paper abstract in <description> with boilerplate prefixes.
+- The abs page renders via JavaScript, making generic HTML extraction unreliable.
+- Feed summary is more trustworthy than fetched article HTML for academic papers.
+
+Consequences:
+- arXiv content extraction is fast (no HTTP fetch) and high-quality (clean abstract).
+- Future PDF download, category filtering, and author search build on stored metadata.
+- Other source types may need similar source-aware adapters if generic extraction proves insufficient.
