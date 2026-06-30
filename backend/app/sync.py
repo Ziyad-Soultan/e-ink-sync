@@ -16,6 +16,7 @@ from app.config import Settings, get_settings
 from app.content import block_text, blocks_from_text, extract_semantic_blocks, html_to_text, normalize_whitespace
 from app.db import connect
 from app.arxiv import extract_arxiv_id, normalize_arxiv_summary, pdf_url_from_id, primary_category_from_feed_url
+from app.auth_profiles import get_feed_cookies
 from app.posts import serialize_post_state, serialize_post_summary
 
 ARTICLE_EXTRACTOR_VERSION = "article-html-v1"
@@ -209,7 +210,7 @@ def load_feeds(connection: Any, feed_ids: list[str] | None) -> list[Any]:
         placeholders = ",".join("?" for _ in feed_ids)
         return connection.execute(
             f"""
-            SELECT id, url, etag, last_modified, feed_type
+            SELECT id, url, etag, last_modified, feed_type, auth_profile_id
             FROM feeds
             WHERE id IN ({placeholders})
                 AND deleted_at IS NULL
@@ -221,7 +222,7 @@ def load_feeds(connection: Any, feed_ids: list[str] | None) -> list[Any]:
 
     return connection.execute(
         """
-        SELECT id, url, etag, last_modified, feed_type
+        SELECT id, url, etag, last_modified, feed_type, auth_profile_id
         FROM feeds
         WHERE deleted_at IS NULL
             AND feed_type IN ('rss', 'substack', 'arxiv')
@@ -517,6 +518,12 @@ def sync_feed(
         headers["If-None-Match"] = feed["etag"]
     if feed["last_modified"]:
         headers["If-Modified-Since"] = feed["last_modified"]
+
+
+    cookies = get_feed_cookies(feed["id"], settings)
+    if cookies:
+        cookie_parts = [f"{k}={v}" for k, v in cookies.items()]
+        headers["Cookie"] = "; ".join(cookie_parts)
 
     response = fetcher(feed["url"], headers, float(settings.http_timeout_seconds))
     if response.status_code == 304:

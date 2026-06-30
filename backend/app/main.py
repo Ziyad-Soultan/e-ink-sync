@@ -25,6 +25,12 @@ from app.saved_pages import (
     SavedPageFetchError,
     save_page,
 )
+from app.auth_profiles import (
+    AuthProfileCreate,
+    create_auth_profile,
+    delete_auth_profile,
+    list_auth_profiles,
+)
 from app.sync import InvalidSyncCursorError, SyncRequest, latest_sync_run, run_sync, sync_changes
 
 
@@ -46,6 +52,13 @@ class SavedPageCreateRequest(BaseModel):
 class SyncRunRequest(BaseModel):
     feed_ids: list[str] | None = None
     force: bool = False
+
+
+class SubstackAuthCreateRequest(BaseModel):
+    label: str = Field(min_length=1)
+    domain: str = Field(min_length=1)
+    cookie_json: dict[str, str] = Field(min_length=1)
+    expires_at: str | None = None
 
 
 class PostStateUpdateRequest(BaseModel):
@@ -278,3 +291,42 @@ def start_sync(request: SyncRunRequest | None = None) -> dict:
     request = request or SyncRunRequest()
     sync_run = run_sync(SyncRequest(feed_ids=request.feed_ids, force=request.force))
     return {"sync_run": sync_run}
+
+@app.get("/auth/substack", dependencies=[Depends(require_api_token)])
+def list_auth_profiles_endpoint() -> dict:
+    return {"auth_profiles": list_auth_profiles()}
+
+
+@app.post(
+    "/auth/substack",
+    dependencies=[Depends(require_api_token)],
+    status_code=status.HTTP_201_CREATED,
+)
+def create_auth_profile_endpoint(request: SubstackAuthCreateRequest) -> dict:
+    profile = create_auth_profile(
+        AuthProfileCreate(
+            source_type="substack",
+            label=request.label,
+            domain=request.domain,
+            cookie_json=request.cookie_json,
+            expires_at=request.expires_at,
+        )
+    )
+    return {"auth_profile": profile}
+
+
+@app.delete("/auth/substack/{auth_id}", dependencies=[Depends(require_api_token)])
+def delete_auth_profile_endpoint(auth_id: str) -> dict:
+    result = delete_auth_profile(auth_id)
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "error": {
+                    "code": "auth_profile_not_found",
+                    "message": "Auth profile does not exist.",
+                    "details": {"auth_id": auth_id},
+                }
+            },
+        )
+    return result

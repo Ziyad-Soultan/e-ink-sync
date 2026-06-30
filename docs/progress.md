@@ -58,6 +58,13 @@ Phase 2A: Android reader foundation.
 - arXiv source adapter: detects arXiv feeds, normalises abstract boilerplate, extracts paper metadata.
 - arXiv entries skip abs-page fetching; abstract comes from RSS summary.
 - Paper metadata (arxiv_id, pdf_url, primary_category) stored in content_json.
+- Auth profiles CRUD: create, list, get, delete cookie sessions for paywalled feeds.
+- Auth profile API endpoints: POST/GET/DELETE /auth/substack.
+- Cookie-aware sync: feeds with auth_profile_id inject session cookies into fetch requests.
+- Feed-to-auth binding via update_feed_auth().
+- Extractor hardened: strips comments, share buttons, ad slots, related-content widgets.
+- Extractor extracts img alt/title as paragraph blocks (xkcd-style comics).
+- Comic containers preferred as content roots for image-heavy pages.
 - Android `ReaderView` re-paginates cached reader pages against measured `StaticLayout` body height/width after the view has real device dimensions.
 - Android build validation with JDK 17, Android SDK 35, Gradle wrapper, and `:app:assembleDebug`.
 - Android unit test coverage for oversized semantic-block pagination.

@@ -56,6 +56,16 @@ BOILERPLATE_SELECTORS = (
     '[role="banner"]',
     '[role="contentinfo"]',
     '[aria-hidden="true"]',
+    '[id*="comment"]',
+    '[class*="comment"]',
+    '[class*="share"]',
+    '[class*="share-button"]',
+    '[class*="adsbygoogle"]',
+    '[class*="ad-slot"]',
+    '[data-ad-slot]',
+    '[class*="related"]',
+    '[id*="comicNav"]',
+    '[class*="comicNav"]',
 )
 
 # Tags that are walked out of the chosen content root in document order.
@@ -79,7 +89,14 @@ CONTAINER_TAGS: set[str] = {
 }
 
 # Explicit, high-priority content roots considered before Readability scoring.
-PRIORITY_ROOT_SELECTORS: tuple[str, ...] = ("article", "main", '[role="main"]', "body")
+PRIORITY_ROOT_SELECTORS: tuple[str, ...] = (
+    "article",
+    "main",
+    '[role="main"]',
+    "#comic",
+    '[id*="comic"]',
+    "body",
+)
 
 
 def extract_semantic_blocks(html: str | bytes) -> list[list[Any]]:
@@ -114,6 +131,12 @@ def extract_semantic_blocks(html: str | bytes) -> list[list[Any]]:
                 blocks.append([tag, items])
         elif tag == "hr":
             blocks.append(["hr"])
+        elif tag == "img":
+            title = node.attributes.get("title", "")
+            alt = node.attributes.get("alt", "")
+            img_text = normalize_whitespace(title or alt)
+            if len(img_text) > 10:
+                blocks.append(["p", img_text])
 
     return dedupe_adjacent_blocks(blocks)
 
@@ -127,6 +150,12 @@ def select_content_root(parser: SelectolaxParser) -> Any | None:
     has any real prose we fall back to the original structural priority order so
     heading/list-only pages keep their existing behaviour.
     """
+    # Prefer comic containers for image-heavy pages (e.g. xkcd) where the real
+    # content lives in img title/alt attributes rather than paragraph text.
+    comic_root = first_node(parser, ["#comic", '[id*="comic"]'])
+    if comic_root is not None:
+        return comic_root
+
     candidates: list[Any] = []
 
     # Explicit semantic containers are always candidates and are placed first so
